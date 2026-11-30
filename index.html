@@ -8,19 +8,142 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Futsal ITDA" />
-  <title>Futsal ITDA — Presensi Skuad</title>
+  <title>Futsal ITDA — Presensi Pengurus</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-  <link rel="stylesheet" href="index.css?v=6" />
+  <link rel="stylesheet" href="index.css?v=8" />
 </head>
 <body>
   <div class="ambient-canvas" aria-hidden="true">
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
     <div class="ambient-orb orb-3"></div>
+  </div>
+
+  <!-- Gerbang Login Pengurus (Lock Screen) -->
+  <div id="loginGate" class="login-gate">
+    <div class="login-card glass-panel">
+      <div class="brand-badge">
+        <span class="pulse-dot"></span>
+        <span>Akses Internal Pengurus</span>
+      </div>
+      <h1 class="login-title">Futsal ITDA</h1>
+      <p class="login-sub">Masuk menggunakan akun pengurus untuk mengelola presensi skuad.</p>
+
+      <form id="loginForm" class="login-form">
+        <div class="field-group">
+          <label for="loginUsername">Username Pengurus</label>
+          <input id="loginUsername" type="text" autocomplete="username" placeholder="Masukkan username..." required />
+        </div>
+        <div class="field-group">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Masukkan password..." required />
+        </div>
+
+        <div id="loginFeedback" class="login-feedback is-hidden"></div>
+
+        <button id="btnLoginSubmit" type="submit" class="btn btn-primary login-btn">Masuk ke Sistem</button>
+      </form>
+
+      <div class="login-footnote">
+        Lupa password atau belum memiliki akun? Hubungi Ketua / Admin Pengurus Futsal ITDA.
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Edit Profil Pemain -->
+  <div id="editPlayerModal" class="scan-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-card glass-panel">
+      <div class="card-head-row">
+        <h3 id="editModalTitle" class="card-title">Edit Profil Pemain</h3>
+        <button id="btnCloseEditModal" type="button" class="link-btn">Tutup</button>
+      </div>
+      <form id="editPlayerForm" class="modal-form">
+        <input id="editOriginalToken" type="hidden" />
+        <div class="field-group">
+          <label for="editPlayerToken">Token QR</label>
+          <input id="editPlayerToken" type="text" required />
+        </div>
+        <div class="field-group">
+          <label for="editPlayerName">Nama Lengkap</label>
+          <input id="editPlayerName" type="text" required />
+        </div>
+        <div class="skuad-form-grid">
+          <div class="field-group">
+            <label for="editPlayerPos">Posisi / Peran</label>
+            <select id="editPlayerPos">
+              <option value="Pivot">Pivot</option>
+              <option value="Anchor">Anchor</option>
+              <option value="Flank">Flank</option>
+              <option value="Kiper">Kiper</option>
+              <option value="Coach">Coach</option>
+              <option value="Official">Official</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="editPlayerStatus">Status</label>
+            <select id="editPlayerStatus">
+              <option value="active">active</option>
+              <option value="inactive">inactive</option>
+            </select>
+          </div>
+        </div>
+        <div id="editPlayerFeedback" class="meta-muted"></div>
+        <div class="modal-actions">
+          <button id="btnCancelEditModal" type="button" class="btn btn-ghost">Batal</button>
+          <button id="btnSaveEditPlayer" type="submit" class="btn btn-primary">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Edit Akun Pengurus (Khusus Admin) -->
+  <div id="editPengurusModal" class="scan-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="editPengurusTitle">
+    <div class="modal-card glass-panel">
+      <div class="card-head-row">
+        <h3 id="editPengurusTitle" class="card-title">Edit Akun Pengurus</h3>
+        <button id="btnCloseEditPengurusModal" type="button" class="link-btn">Tutup</button>
+      </div>
+      <form id="editPengurusForm" class="modal-form">
+        <input id="editOrigPengurusUser" type="hidden" />
+        <div class="field-group">
+          <label for="editPengurusUser">Username Login</label>
+          <input id="editPengurusUser" type="text" required />
+        </div>
+        <div class="field-group">
+          <label for="editPengurusNama">Nama Lengkap Pengurus</label>
+          <input id="editPengurusNama" type="text" required />
+        </div>
+        <div class="skuad-form-grid">
+          <div class="field-group">
+            <label for="editPengurusRole">Peran (Role)</label>
+            <select id="editPengurusRole">
+              <option value="pengurus">pengurus</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="editPengurusStatus">Status Akun</label>
+            <select id="editPengurusStatus">
+              <option value="active">active</option>
+              <option value="inactive">inactive</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="editPengurusNewPass">Password Baru (Opsional)</label>
+          <input id="editPengurusNewPass" type="password" placeholder="Kosongkan jika tidak ingin mengubah password..." />
+        </div>
+        <div id="editPengurusFeedback" class="meta-muted"></div>
+        <div class="modal-actions">
+          <button id="btnCancelEditPengurusModal" type="button" class="btn btn-ghost">Batal</button>
+          <button id="btnSaveEditPengurus" type="submit" class="btn btn-primary">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Kartu Konfirmasi Besar Saat Scan / Absensi -->
@@ -34,15 +157,21 @@
     </div>
   </div>
 
-  <div class="app-shell">
+  <div id="appShell" class="app-shell is-hidden">
     <aside class="sidebar glass-panel">
       <div class="brand-wrap">
-        <div class="brand-badge">
-          <span class="pulse-dot"></span>
-          <span>Presensi Digital</span>
+        <div class="brand-top-row">
+          <div class="brand-badge">
+            <span class="pulse-dot"></span>
+            <span>Presensi Pengurus</span>
+          </div>
+          <button id="btnLogout" type="button" class="logout-pill" title="Keluar dari akun pengurus">Keluar</button>
         </div>
         <h2 class="brand-title">Futsal ITDA</h2>
-        <p class="brand-sub">Sistem Kehadiran Skuad</p>
+        <div class="pengurus-chip">
+          <span id="activePengurusName" class="pengurus-name">Pengurus</span>
+          <span id="activePengurusRole" class="role-tag">pengurus</span>
+        </div>
       </div>
 
       <div class="nav-group-label">Menu Utama</div>
@@ -72,14 +201,20 @@
             <span>Kelola Skuad</span>
           </span>
         </button>
+        <button class="nav-btn" type="button" data-target="panel-pengurus">
+          <span class="nav-label">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Akun Pengurus</span>
+          </span>
+        </button>
         <a href="qr-exporter.html" class="nav-link-external">
           <span>Export QR</span>
         </a>
       </nav>
 
       <div class="sidebar-note">
-        <div class="note-title">Otomatisasi Alfa</div>
-        Pemain aktif yang tidak memiliki catatan Hadir, Izin, atau Sakit pada sesi hari ini akan otomatis tercatat <strong>Alfa</strong> pada akhir hari.
+        <div class="note-title">Finalisasi Sesi & Alfa</div>
+        Tekan <strong>Tutup Sesi & Finalisasi Alfa</strong> saat latihan usai agar laporan WhatsApp langsung mencakup seluruh anggota tim.
       </div>
     </aside>
 
@@ -107,18 +242,6 @@
 
         <div class="scan-layout">
           <div class="card glass-panel">
-            <!-- Pengaturan Panitia & PIN -->
-            <div class="panitia-bar">
-              <div class="field-group grow">
-                <label for="scannerIdInput">ID / Nama Panitia</label>
-                <input id="scannerIdInput" type="text" placeholder="Contoh: PANITIA-01" />
-              </div>
-              <div class="field-group">
-                <label for="pinInput">PIN Keamanan</label>
-                <input id="pinInput" type="password" placeholder="Default: 1234" maxlength="12" />
-              </div>
-            </div>
-
             <!-- Sesi Aktif -->
             <div class="session-block">
               <div class="session-header">
@@ -188,6 +311,17 @@
                 <button id="btnManualSubmit" type="button" class="btn btn-primary">Simpan Absensi</button>
               </div>
             </div>
+
+            <!-- Penutupan Sesi Instan -->
+            <div class="finalize-bar">
+              <div class="finalize-info">
+                <strong>Sesi Latihan Sudah Selesai?</strong>
+                <span>Catat otomatis <b>Alfa</b> untuk pemain aktif yang belum absen pada sesi ini.</span>
+              </div>
+              <button id="btnFinalizeAlfa" type="button" class="btn btn-ghost finalize-btn" data-armed="false">
+                Tutup Sesi & Finalisasi Alfa
+              </button>
+            </div>
           </div>
 
           <!-- Log Sesi Ini + Undo -->
@@ -211,7 +345,7 @@
         <div class="page-header">
           <div>
             <h1>Riwayat Absensi</h1>
-            <p>Catatan kehadiran harian meliputi status Hadir, Izin, Sakit, dan Alfa.</p>
+            <p>Catatan kehadiran harian & bulanan meliputi Hadir, Izin, Sakit, dan Alfa.</p>
           </div>
           <div class="header-badges">
             <button id="btnCopyWaHistory" type="button" class="btn btn-ghost">Salin Teks WA</button>
@@ -224,6 +358,10 @@
             <div class="field-group">
               <label for="filterDate">Tanggal</label>
               <input id="filterDate" type="date" />
+            </div>
+            <div class="field-group">
+              <label for="filterHistoryMonth">Atau Bulan (LPJ)</label>
+              <input id="filterHistoryMonth" type="month" />
             </div>
             <div class="field-group">
               <label for="filterSession">Sesi</label>
@@ -241,7 +379,7 @@
             </div>
             <div class="field-group grow">
               <label for="searchHistoryInput">Cari Cepat</label>
-              <input id="searchHistoryInput" type="search" placeholder="Cari nama, keterangan, atau token..." />
+              <input id="searchHistoryInput" type="search" placeholder="Cari nama, keterangan, atau pengurus..." />
             </div>
             <button id="btnLoadHistory" type="button" class="btn btn-primary">Muat Data</button>
           </div>
@@ -258,8 +396,9 @@
                   <th>Nama Pemain</th>
                   <th>Status</th>
                   <th>Keterangan</th>
-                  <th>Token</th>
+                  <th>Pengurus</th>
                   <th>Ubah Status</th>
+                  <th>Aksi</th>
                 </tr>
               </thead>
               <tbody id="historyTableBody"></tbody>
@@ -273,7 +412,7 @@
         <div class="page-header">
           <div>
             <h1>Ringkasan Kehadiran</h1>
-            <p>Akumulasi jumlah kehadiran, izin, sakit, dan alfa seluruh anggota skuad.</p>
+            <p>Akumulasi kehadiran, izin, sakit, alfa, dan peringatan disiplin skuad.</p>
           </div>
           <div class="header-badges">
             <span id="rekapSummary" class="count-badge">Total sesi: 0</span>
@@ -337,81 +476,54 @@
         </div>
       </section>
 
-      <!-- Panel 4: Kelola Skuad & Keamanan PIN -->
+      <!-- Panel 4: Kelola Skuad -->
       <section id="panel-skuad" class="panel">
         <div class="page-header">
           <div>
-            <h1>Kelola Skuad & Keamanan</h1>
-            <p>Tambah anggota skuad baru, ubah status aktif pemain, serta perbarui PIN panitia.</p>
+            <h1>Kelola Skuad</h1>
+            <p>Tambah anggota skuad baru, edit profil pemain, atau ubah status aktif.</p>
           </div>
           <span id="skuadCountBadge" class="count-badge">0 Pemain</span>
         </div>
 
-        <div class="skuad-top-grid">
-          <!-- Form Tambah Anggota Skuad -->
-          <div class="card glass-panel">
-            <div class="card-head-row">
-              <h3 class="card-title">Tambah Pemain Baru</h3>
-              <button id="btnAutoToken" type="button" class="link-btn">Isi Token Otomatis</button>
-            </div>
+        <div class="card glass-panel" style="margin-bottom: 20px;">
+          <div class="card-head-row">
+            <h3 class="card-title">Tambah Pemain Baru</h3>
+            <button id="btnAutoToken" type="button" class="link-btn">Isi Token Otomatis</button>
+          </div>
 
-            <div class="skuad-form-grid">
-              <div class="field-group">
-                <label for="newPlayerToken">Token QR</label>
-                <input id="newPlayerToken" type="text" placeholder="PLY-ITDA-016" />
-              </div>
-              <div class="field-group">
-                <label for="newPlayerName">Nama Lengkap</label>
-                <input id="newPlayerName" type="text" placeholder="Nama pemain..." />
-              </div>
-              <div class="field-group">
-                <label for="newPlayerPos">Posisi / Peran</label>
-                <select id="newPlayerPos">
-                  <option value="Pivot">Pivot</option>
-                  <option value="Anchor">Anchor</option>
-                  <option value="Flank">Flank</option>
-                  <option value="Kiper">Kiper</option>
-                  <option value="Coach">Coach</option>
-                  <option value="Official">Official</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label for="newPlayerStatus">Status Awal</label>
-                <select id="newPlayerStatus">
-                  <option value="active">active</option>
-                  <option value="inactive">inactive</option>
-                </select>
-              </div>
+          <div class="skuad-form-grid">
+            <div class="field-group">
+              <label for="newPlayerToken">Token QR</label>
+              <input id="newPlayerToken" type="text" placeholder="PLY-ITDA-016" />
             </div>
-
-            <div class="skuad-form-actions">
-              <span id="addPlayerFeedback" class="meta-muted">Memerlukan PIN Keamanan aktif.</span>
-              <button id="btnAddPlayer" type="button" class="btn btn-primary">Simpan Pemain</button>
+            <div class="field-group">
+              <label for="newPlayerName">Nama Lengkap</label>
+              <input id="newPlayerName" type="text" placeholder="Nama pemain..." />
+            </div>
+            <div class="field-group">
+              <label for="newPlayerPos">Posisi / Peran</label>
+              <select id="newPlayerPos">
+                <option value="Pivot">Pivot</option>
+                <option value="Anchor">Anchor</option>
+                <option value="Flank">Flank</option>
+                <option value="Kiper">Kiper</option>
+                <option value="Coach">Coach</option>
+                <option value="Official">Official</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="newPlayerStatus">Status Awal</label>
+              <select id="newPlayerStatus">
+                <option value="active">active</option>
+                <option value="inactive">inactive</option>
+              </select>
             </div>
           </div>
 
-          <!-- Form Ubah PIN Keamanan -->
-          <div class="card glass-panel">
-            <div class="card-head-row">
-              <h3 class="card-title">Ubah PIN Keamanan</h3>
-            </div>
-            <p class="meta-muted" style="margin: 0 0 14px; line-height: 1.5;">
-              PIN bawaan sistem adalah <strong>1234</strong>. Ubah di sini tanpa perlu membuka Google Apps Script.
-            </p>
-            <div class="skuad-form-grid">
-              <div class="field-group">
-                <label for="oldPinChangeInput">PIN Saat Ini</label>
-                <input id="oldPinChangeInput" type="password" placeholder="PIN lama..." maxlength="12" />
-              </div>
-              <div class="field-group">
-                <label for="newPinChangeInput">PIN Baru</label>
-                <input id="newPinChangeInput" type="password" placeholder="Minimal 4 digit..." maxlength="12" />
-              </div>
-            </div>
-            <div class="skuad-form-actions">
-              <span id="pinChangeFeedback" class="meta-muted">Tersimpan langsung di database.</span>
-              <button id="btnChangePin" type="button" class="btn btn-primary">Simpan PIN Baru</button>
-            </div>
+          <div class="skuad-form-actions">
+            <span id="addPlayerFeedback" class="meta-muted">QR otomatis dibuat di Google Sheets saat disimpan.</span>
+            <button id="btnAddPlayer" type="button" class="btn btn-primary">Simpan Pemain</button>
           </div>
         </div>
 
@@ -437,6 +549,93 @@
               </thead>
               <tbody id="skuadTableBody"></tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 5: Akun Pengurus & Keamanan -->
+      <section id="panel-pengurus" class="panel">
+        <div class="page-header">
+          <div>
+            <h1>Akun Pengurus</h1>
+            <p>Ubah password akun pribadi Anda atau kelola akses pengurus organisasi.</p>
+          </div>
+          <span id="pengurusRoleBadge" class="count-badge">Role: Pengurus</span>
+        </div>
+
+        <!-- Form Ubah Password Mandiri (Semua Pengurus) -->
+        <div class="card glass-panel" style="margin-bottom: 20px;">
+          <div class="card-head-row">
+            <h3 class="card-title">Ubah Password Akun Saya</h3>
+          </div>
+          <div class="skuad-form-grid">
+            <div class="field-group">
+              <label for="oldOwnPassInput">Password Saat Ini</label>
+              <input id="oldOwnPassInput" type="password" placeholder="Password lama..." />
+            </div>
+            <div class="field-group">
+              <label for="newOwnPassInput">Password Baru</label>
+              <input id="newOwnPassInput" type="password" placeholder="Minimal 6 karakter..." />
+            </div>
+          </div>
+          <div class="skuad-form-actions">
+            <span id="ownPassFeedback" class="meta-muted">Password tersimpan terenkripsi (SHA-256).</span>
+            <button id="btnChangeOwnPass" type="button" class="btn btn-primary">Perbarui Password</button>
+          </div>
+        </div>
+
+        <!-- Bagian Khusus Role Admin: Kelola Daftar Pengurus -->
+        <div id="adminPengurusSection" class="is-hidden">
+          <div class="card glass-panel" style="margin-bottom: 20px;">
+            <div class="card-head-row">
+              <h3 class="card-title">Tambah Akun Pengurus Baru (Admin)</h3>
+            </div>
+            <div class="skuad-form-grid">
+              <div class="field-group">
+                <label for="newPengurusUser">Username Login</label>
+                <input id="newPengurusUser" type="text" placeholder="misal: sekretaris" />
+              </div>
+              <div class="field-group">
+                <label for="newPengurusNama">Nama Lengkap Pengurus</label>
+                <input id="newPengurusNama" type="text" placeholder="Nama lengkap..." />
+              </div>
+              <div class="field-group">
+                <label for="newPengurusPass">Password Awal</label>
+                <input id="newPengurusPass" type="password" placeholder="Minimal 6 karakter..." />
+              </div>
+              <div class="field-group">
+                <label for="newPengurusRole">Peran (Role)</label>
+                <select id="newPengurusRole">
+                  <option value="pengurus">pengurus</option>
+                  <option value="admin">admin</option>
+                </select>
+              </div>
+            </div>
+            <div class="skuad-form-actions">
+              <span id="addPengurusFeedback" class="meta-muted">Hanya Admin yang dapat menambahkan akun baru.</span>
+              <button id="btnAddPengurus" type="button" class="btn btn-primary">Buat Akun Pengurus</button>
+            </div>
+          </div>
+
+          <div class="card glass-panel">
+            <div class="card-head-row">
+              <h3 class="card-title">Daftar Pengurus</h3>
+              <button id="btnReloadPengurus" type="button" class="link-btn">Muat Ulang</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Username</th>
+                    <th>Nama Pengurus</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Aksi Admin</th>
+                  </tr>
+                </thead>
+                <tbody id="pengurusTableBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>

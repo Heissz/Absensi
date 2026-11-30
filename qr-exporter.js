@@ -1,5 +1,6 @@
 // Konfigurasi Endpoint Backend Google Apps Script
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyjKKp4maxqy3T4unEJ7plI4vvW09h_z0sqRSy6iIbCbVTJgDZkiX8Zy42Ry1M7g3-L/exec";
+const AUTH_STORAGE_KEY = "futsal_pengurus_session";
 
 // Elemen DOM
 const rawInput = document.getElementById("rawInput");
@@ -18,7 +19,27 @@ const searchCardInput = document.getElementById("searchCardInput");
 let dbPlayers = [];
 let generatedItems = [];
 
-// Parsing Teks Input Per Baris
+// Cek Sesi Login Pengurus (Arahkan ke index.html jika belum login)
+function getPengurusSessionToken() {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.session_token || !parsed.user) return null;
+    if (parsed.user.exp && Date.now() > parsed.user.exp) {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      return null;
+    }
+    return parsed.session_token;
+  } catch (e) {
+    return null;
+  }
+}
+
+if (!getPengurusSessionToken()) {
+  window.location.replace("index.html");
+}
+
 function parseLines(text) {
   return text
     .split(/\r?\n/)
@@ -53,7 +74,6 @@ function loadFallbackQrImage(tokenText) {
   });
 }
 
-// Render QR Lokal Secara Instan (dengan Fallback Otomatis)
 async function renderExportCanvas(item) {
   const withLabel = includeLabelCheck ? includeLabelCheck.checked : true;
   const canvas = document.createElement("canvas");
@@ -100,16 +120,17 @@ async function renderExportCanvas(item) {
     ctx.fillStyle = "#0f172a";
     ctx.font = "700 18px 'Plus Jakarta Sans', -apple-system, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(item.name.slice(0, 24), 170, 355);
+    ctx.fillText(item.name.slice(0, 24), 170, 356);
 
-    ctx.fillStyle = "#0f766e";
-    ctx.font = "600 13px 'Plus Jakarta Sans', -apple-system, sans-serif";
-    const subLabel = item.position ? `${item.token} • ${item.position}` : item.token;
-    ctx.fillText(subLabel, 170, 380);
+    if (item.position) {
+      ctx.fillStyle = "#0f766e";
+      ctx.font = "600 13px 'Plus Jakarta Sans', -apple-system, sans-serif";
+      ctx.fillText(item.position, 170, 381);
+    }
 
     ctx.fillStyle = "#94a3b8";
     ctx.font = "600 11px 'Plus Jakarta Sans', -apple-system, sans-serif";
-    ctx.fillText("FUTSAL ITDA", 170, 402);
+    ctx.fillText("FUTSAL ITDA", 170, 403);
   }
 
   return canvas;
@@ -124,7 +145,6 @@ function downloadDataUrl(dataUrl, filename) {
   a.remove();
 }
 
-// Bangun Kartu Preview di Grid
 async function buildCardsFromItems(items) {
   qrGrid.innerHTML = "";
   generatedItems = [];
@@ -143,15 +163,11 @@ async function buildCardsFromItems(items) {
   for (const item of items) {
     const card = document.createElement("div");
     card.className = "qr-card";
-    card.dataset.search = `${item.token} ${item.name} ${item.position}`.toLowerCase();
+    card.dataset.name = item.name.toLowerCase();
 
     const canvas = await renderExportCanvas(item);
-    const filename = `${String(item.no).padStart(2, "0")}_${sanitizeFilename(item.token)}_${sanitizeFilename(item.name)}.png`;
+    const filename = `${sanitizeFilename(item.name)}.png`;
     generatedItems.push({ ...item, canvas, filename });
-
-    const noEl = document.createElement("div");
-    noEl.className = "player-no";
-    noEl.textContent = `No. ${item.no} • ${item.token}`;
 
     const nameEl = document.createElement("div");
     nameEl.className = "player-name";
@@ -166,7 +182,6 @@ async function buildCardsFromItems(items) {
     });
 
     card.appendChild(canvas);
-    card.appendChild(noEl);
     card.appendChild(nameEl);
 
     if (item.position) {
@@ -187,17 +202,30 @@ async function buildCardsFromItems(items) {
   filterPreviewCards();
 }
 
-// Filter Instan Kartu Preview Berdasarkan Pencarian
-function filterPreviewCards() {
+async function filterPreviewCards() {
   if (!searchCardInput) return;
   const keyword = (searchCardInput.value || "").trim().toLowerCase();
+
+  // Jika preview belum dibuat tetapi kotak teks sudah berisi data, otomatis render preview dulu
+  if (generatedItems.length === 0 && rawInput && rawInput.value.trim()) {
+    await buildCardsFromItems(parseLines(rawInput.value));
+    return;
+  }
+
+  let visibleCount = 0;
   document.querySelectorAll(".qr-card").forEach((card) => {
-    const match = !keyword || (card.dataset.search || "").includes(keyword);
+    const match = !keyword || (card.dataset.name || "").includes(keyword);
     card.classList.toggle("is-hidden", !match);
+    if (match) visibleCount += 1;
   });
+
+  if (cardCounterBadge && generatedItems.length > 0) {
+    cardCounterBadge.textContent = keyword
+      ? `${visibleCount} dari ${generatedItems.length} Kartu`
+      : `${generatedItems.length} Kartu`;
+  }
 }
 
-// Filter Data dari Database
 function filterDbPlayers() {
   const filterActive = onlyActiveCheck ? onlyActiveCheck.checked : true;
   return dbPlayers
@@ -217,16 +245,31 @@ function applyDbFilterToTextarea() {
   rawInput.value = filtered
     .map((x) => `${x.token} | ${x.name} | ${x.position}`)
     .join("\n");
-  infoCount.textContent = `${filtered.length} data dimuat — klik "Tampilkan Preview".`;
+  buildCardsFromItems(filtered);
 }
 
-// Ambil Data Pemain dari Google Apps Script
 async function fetchPlayersFromDb() {
+  const sessionToken = getPengurusSessionToken();
+  if (!sessionToken) {
+    window.location.replace("index.html");
+    return;
+  }
+
   btnFetchDb.disabled = true;
   infoCount.textContent = "Mengambil data dari database...";
   try {
-    const res = await fetch(`${APPS_SCRIPT_URL}?action=players`);
+    const params = new URLSearchParams({
+      action: "players",
+      session_token: sessionToken
+    });
+    const res = await fetch(`${APPS_SCRIPT_URL}?${params.toString()}`);
     const result = await res.json();
+
+    if (result.unauthorized) {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      window.location.replace("index.html");
+      return;
+    }
     if (!result.ok) throw new Error(result.message || "Gagal mengambil data pemain");
 
     dbPlayers = Array.isArray(result.data) ? result.data : [];
@@ -238,7 +281,6 @@ async function fetchPlayersFromDb() {
   }
 }
 
-// Unduh Semua Kartu QR dalam Satu Arsip .ZIP
 async function exportAllAsZip() {
   if (generatedItems.length === 0) return;
 
@@ -268,7 +310,6 @@ async function exportAllAsZip() {
   }
 }
 
-// Event Listeners (dengan pengaman null-safe)
 if (btnFetchDb) btnFetchDb.addEventListener("click", fetchPlayersFromDb);
 if (btnGenerate) btnGenerate.addEventListener("click", () => buildCardsFromItems(parseLines(rawInput.value)));
 if (onlyActiveCheck) onlyActiveCheck.addEventListener("change", applyDbFilterToTextarea);
@@ -293,3 +334,6 @@ if (btnClearInput) {
 if (btnPrintA4) btnPrintA4.addEventListener("click", () => window.print());
 if (btnDownloadZip) btnDownloadZip.addEventListener("click", exportAllAsZip);
 if (searchCardInput) searchCardInput.addEventListener("input", filterPreviewCards);
+
+// Otomatis tarik data & tampilkan preview kartu saat halaman dibuka
+fetchPlayersFromDb();

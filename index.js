@@ -1,11 +1,27 @@
 // Konfigurasi Endpoint Backend Google Apps Script
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyjKKp4maxqy3T4unEJ7plI4vvW09h_z0sqRSy6iIbCbVTJgDZkiX8Zy42Ry1M7g3-L/exec";
 
+// Konstanta Sesi & Keamanan Pengurus
+const AUTH_STORAGE_KEY = "futsal_pengurus_session";
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // Auto-logout jika tidak aktif 30 menit
+const OFFLINE_QUEUE_KEY = "futsal_offline_attendance_queue";
+const QUICK_BOUNCE_MS = 3000;
+
+// Elemen Gerbang Login & Profil Pengurus
+const loginGate = document.getElementById("loginGate");
+const appShell = document.getElementById("appShell");
+const loginForm = document.getElementById("loginForm");
+const loginUsername = document.getElementById("loginUsername");
+const loginPassword = document.getElementById("loginPassword");
+const loginFeedback = document.getElementById("loginFeedback");
+const btnLoginSubmit = document.getElementById("btnLoginSubmit");
+const btnLogout = document.getElementById("btnLogout");
+const activePengurusName = document.getElementById("activePengurusName");
+const activePengurusRole = document.getElementById("activePengurusRole");
+
 // Elemen DOM Utama
 const html5QrCode = new Html5Qrcode("reader");
 const sessionInput = document.getElementById("sessionInput");
-const scannerIdInput = document.getElementById("scannerIdInput");
-const pinInput = document.getElementById("pinInput");
 const cameraSelect = document.getElementById("cameraSelect");
 const btnStart = document.getElementById("btnStart");
 const btnStop = document.getElementById("btnStop");
@@ -19,6 +35,7 @@ const soundBadgeText = document.getElementById("soundBadgeText");
 const btnSyncOffline = document.getElementById("btnSyncOffline");
 const offlineBadgeText = document.getElementById("offlineBadgeText");
 const btnUndoLast = document.getElementById("btnUndoLast");
+const btnFinalizeAlfa = document.getElementById("btnFinalizeAlfa");
 
 // Elemen Overlay Kartu Konfirmasi Besar
 const scanResultOverlay = document.getElementById("scanResultOverlay");
@@ -38,7 +55,7 @@ const manualNoteInput = document.getElementById("manualNoteInput");
 const btnManualSubmit = document.getElementById("btnManualSubmit");
 const btnRefreshPlayers = document.getElementById("btnRefreshPlayers");
 
-// Elemen DOM Kelola Skuad & Ganti PIN
+// Elemen DOM Kelola Skuad & Modal Edit Pemain
 const newPlayerToken = document.getElementById("newPlayerToken");
 const newPlayerName = document.getElementById("newPlayerName");
 const newPlayerPos = document.getElementById("newPlayerPos");
@@ -46,15 +63,55 @@ const newPlayerStatus = document.getElementById("newPlayerStatus");
 const btnAutoToken = document.getElementById("btnAutoToken");
 const btnAddPlayer = document.getElementById("btnAddPlayer");
 const addPlayerFeedback = document.getElementById("addPlayerFeedback");
-const oldPinChangeInput = document.getElementById("oldPinChangeInput");
-const newPinChangeInput = document.getElementById("newPinChangeInput");
-const btnChangePin = document.getElementById("btnChangePin");
-const pinChangeFeedback = document.getElementById("pinChangeFeedback");
 const searchSkuadInput = document.getElementById("searchSkuadInput");
 const btnReloadSkuadTable = document.getElementById("btnReloadSkuadTable");
 const skuadTableBody = document.getElementById("skuadTableBody");
 const skuadCountBadge = document.getElementById("skuadCountBadge");
 
+const editPlayerModal = document.getElementById("editPlayerModal");
+const editPlayerForm = document.getElementById("editPlayerForm");
+const editOriginalToken = document.getElementById("editOriginalToken");
+const editPlayerToken = document.getElementById("editPlayerToken");
+const editPlayerName = document.getElementById("editPlayerName");
+const editPlayerPos = document.getElementById("editPlayerPos");
+const editPlayerStatus = document.getElementById("editPlayerStatus");
+const editPlayerFeedback = document.getElementById("editPlayerFeedback");
+const btnCloseEditModal = document.getElementById("btnCloseEditModal");
+const btnCancelEditModal = document.getElementById("btnCancelEditModal");
+const btnSaveEditPlayer = document.getElementById("btnSaveEditPlayer");
+
+// Elemen DOM Akun Pengurus
+const pengurusRoleBadge = document.getElementById("pengurusRoleBadge");
+const oldOwnPassInput = document.getElementById("oldOwnPassInput");
+const newOwnPassInput = document.getElementById("newOwnPassInput");
+const btnChangeOwnPass = document.getElementById("btnChangeOwnPass");
+const ownPassFeedback = document.getElementById("ownPassFeedback");
+const adminPengurusSection = document.getElementById("adminPengurusSection");
+const newPengurusUser = document.getElementById("newPengurusUser");
+const newPengurusNama = document.getElementById("newPengurusNama");
+const newPengurusPass = document.getElementById("newPengurusPass");
+const newPengurusRole = document.getElementById("newPengurusRole");
+const btnAddPengurus = document.getElementById("btnAddPengurus");
+const addPengurusFeedback = document.getElementById("addPengurusFeedback");
+const btnReloadPengurus = document.getElementById("btnReloadPengurus");
+const pengurusTableBody = document.getElementById("pengurusTableBody");
+
+// Elemen DOM Modal Edit Pengurus
+const editPengurusModal = document.getElementById("editPengurusModal");
+const editPengurusForm = document.getElementById("editPengurusForm");
+const editOrigPengurusUser = document.getElementById("editOrigPengurusUser");
+const editPengurusUser = document.getElementById("editPengurusUser");
+const editPengurusNama = document.getElementById("editPengurusNama");
+const editPengurusRole = document.getElementById("editPengurusRole");
+const editPengurusStatus = document.getElementById("editPengurusStatus");
+const editPengurusNewPass = document.getElementById("editPengurusNewPass");
+const editPengurusFeedback = document.getElementById("editPengurusFeedback");
+const btnCloseEditPengurusModal = document.getElementById("btnCloseEditPengurusModal");
+const btnCancelEditPengurusModal = document.getElementById("btnCancelEditPengurusModal");
+const btnSaveEditPengurus = document.getElementById("btnSaveEditPengurus");
+
+let currentAuthSession = null;
+let idleTimerId = null;
 let isScanning = false;
 let isSending = false;
 let soundEnabled = true;
@@ -66,23 +123,187 @@ let allPlayersList = [];
 let activePlayersList = [];
 let cachedHistoryRows = [];
 let cachedRekapRows = [];
+let cachedPengurusList = [];
 let lastRecordedEntry = null;
-const QUICK_BOUNCE_MS = 3000;
-const OFFLINE_QUEUE_KEY = "futsal_offline_attendance_queue";
 
-// Simpan & Muat Identitas Panitia + PIN (Default: 1234)
-scannerIdInput.value = localStorage.getItem("futsal_scanner_id") || "PANITIA-01";
-const savedPin = localStorage.getItem("futsal_scanner_pin");
-pinInput.value = savedPin !== null ? savedPin : "1234";
+// ==========================================
+// 1. MANAJEMEN SESI PENGURUS & IDLE TIMEOUT
+// ==========================================
+function getStoredAuth() {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.session_token || !parsed.user) return null;
+    if (parsed.user.exp && Date.now() > parsed.user.exp) {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
 
-scannerIdInput.addEventListener("input", () => {
-  localStorage.setItem("futsal_scanner_id", scannerIdInput.value.trim() || "PANITIA-01");
+function saveAuthSession(sessionObj) {
+  currentAuthSession = sessionObj;
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(sessionObj));
+}
+
+async function lockApplication(reasonMsg = "") {
+  if (isScanning) {
+    try {
+      await html5QrCode.stop();
+    } catch (e) {}
+    isScanning = false;
+    btnStart.disabled = false;
+    btnStop.disabled = true;
+    cameraBadge.classList.remove("is-live");
+    cameraBadgeText.textContent = "Kamera Siaga";
+  }
+
+  if (idleTimerId) clearTimeout(idleTimerId);
+  currentAuthSession = null;
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+
+  appShell.classList.add("is-hidden");
+  loginGate.classList.remove("is-hidden");
+  loginPassword.value = "";
+
+  if (reasonMsg) {
+    loginFeedback.textContent = reasonMsg;
+    loginFeedback.classList.remove("is-hidden");
+  } else {
+    loginFeedback.classList.add("is-hidden");
+  }
+}
+
+function resetIdleTimer() {
+  if (!currentAuthSession) return;
+  if (idleTimerId) clearTimeout(idleTimerId);
+  idleTimerId = setTimeout(() => {
+    lockApplication("Sesi terkunci otomatis karena tidak ada aktivitas selama 30 menit.");
+  }, IDLE_TIMEOUT_MS);
+}
+
+["click", "keydown", "touchstart", "mousemove"].forEach((evt) => {
+  window.addEventListener(evt, resetIdleTimer, { passive: true });
 });
-pinInput.addEventListener("input", () => {
-  localStorage.setItem("futsal_scanner_pin", pinInput.value.trim());
+
+function unlockApplication(sessionObj) {
+  saveAuthSession(sessionObj);
+  const u = sessionObj.user;
+
+  activePengurusName.textContent = u.nama_pengurus || u.username;
+  activePengurusRole.textContent = u.role || "pengurus";
+  pengurusRoleBadge.textContent = `Role: ${(u.role || "pengurus").toUpperCase()}`;
+
+  if (u.role === "admin") {
+    adminPengurusSection.classList.remove("is-hidden");
+  } else {
+    adminPengurusSection.classList.add("is-hidden");
+  }
+
+  loginGate.classList.add("is-hidden");
+  appShell.classList.remove("is-hidden");
+  resetIdleTimer();
+
+  requestAnimationFrame(() => {
+    const initialActiveNav = document.querySelector(".nav-btn.active");
+    if (initialActiveNav) updateNavIndicator(initialActiveNav);
+  });
+
+  updateOfflineBadge();
+  loadCameras();
+  loadAllPlayersData(false);
+}
+
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = loginUsername.value.trim();
+  const password = loginPassword.value;
+  if (!username || !password) return;
+
+  btnLoginSubmit.disabled = true;
+  btnLoginSubmit.textContent = "Memverifikasi...";
+  loginFeedback.classList.add("is-hidden");
+
+  try {
+    const res = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "login",
+        username: username,
+        password: password
+      })
+    });
+    const result = await res.json();
+    if (result.ok && result.session_token) {
+      unlockApplication({
+        session_token: result.session_token,
+        user: result.user
+      });
+    } else {
+      loginFeedback.textContent = result.message || "Username atau password salah.";
+      loginFeedback.classList.remove("is-hidden");
+    }
+  } catch (err) {
+    loginFeedback.textContent = "Gagal terhubung ke server: " + err.message;
+    loginFeedback.classList.remove("is-hidden");
+  } finally {
+    btnLoginSubmit.disabled = false;
+    btnLoginSubmit.textContent = "Masuk ke Sistem";
+  }
 });
 
-// Kartu Konfirmasi Besar Saat Scan / Absensi
+btnLogout.addEventListener("click", () => {
+  lockApplication("Anda telah keluar dari sesi pengurus.");
+});
+
+// Helper Fetch Terautentikasi (Otomatis Menyertakan Token Sesi Pengurus)
+async function authGet(paramsObj) {
+  if (!currentAuthSession) {
+    lockApplication("Silakan login terlebih dahulu.");
+    throw new Error("Belum login");
+  }
+  const params = new URLSearchParams({
+    ...paramsObj,
+    session_token: currentAuthSession.session_token
+  });
+  const res = await fetch(`${APPS_SCRIPT_URL}?${params.toString()}`);
+  const result = await res.json();
+  if (result.unauthorized) {
+    lockApplication(result.message || "Sesi berakhir. Silakan login kembali.");
+    throw new Error("Sesi berakhir");
+  }
+  return result;
+}
+
+async function authPost(payloadObj) {
+  if (!currentAuthSession) {
+    lockApplication("Silakan login terlebih dahulu.");
+    throw new Error("Belum login");
+  }
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      ...payloadObj,
+      session_token: currentAuthSession.session_token
+    })
+  });
+  const result = await res.json();
+  if (result.unauthorized) {
+    lockApplication(result.message || "Sesi berakhir. Silakan login kembali.");
+    throw new Error("Sesi berakhir");
+  }
+  return result;
+}
+
+// ==========================================
+// 2. KARTU POPUP KONFIRMASI & AUDIO HAPTIC
+// ==========================================
 function showScanPopup({ isOk, title, name, meta, sub }) {
   if (!scanResultOverlay) return;
   if (overlayTimer) clearTimeout(overlayTimer);
@@ -112,7 +333,6 @@ scanResultOverlay.addEventListener("click", () => {
   scanResultOverlay.classList.add("is-hidden");
 });
 
-// Toggle Audio & Getar Haptic
 btnToggleSound.addEventListener("click", () => {
   soundEnabled = !soundEnabled;
   btnToggleSound.classList.toggle("is-on", soundEnabled);
@@ -151,12 +371,12 @@ function playFeedback(isSuccess) {
       osc.start();
       osc.stop(ctx.currentTime + 0.3);
     }
-  } catch (e) {
-    // Abaikan jika browser memblokir audio otomatis
-  }
+  } catch (e) {}
 }
 
-// Preset Sesi Cepat
+// ==========================================
+// 3. NAVIGASI SIDEBAR & ANIMASI LATERAL
+// ==========================================
 document.querySelectorAll(".chip-btn").forEach((chip) => {
   chip.addEventListener("click", () => {
     document.querySelectorAll(".chip-btn").forEach((c) => c.classList.remove("active"));
@@ -173,9 +393,9 @@ sessionInput.addEventListener("input", () => {
   });
 });
 
-// Animasi Kapsul Meluncur (Sliding Pill) pada Navigasi Menu Utama
 const mainNavList = document.getElementById("mainNavList");
 const navActivePill = document.getElementById("navActivePill");
+const navButtons = Array.from(document.querySelectorAll(".nav-btn"));
 
 function updateNavIndicator(activeBtn) {
   if (!mainNavList || !navActivePill || !activeBtn) return;
@@ -185,9 +405,6 @@ function updateNavIndicator(activeBtn) {
   navActivePill.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
   navActivePill.style.opacity = "1";
 }
-
-// Navigasi Panel Sidebar
-const navButtons = Array.from(document.querySelectorAll(".nav-btn"));
 
 navButtons.forEach((btn, nextIdx) => {
   btn.addEventListener("click", () => {
@@ -219,6 +436,8 @@ navButtons.forEach((btn, nextIdx) => {
       loadRekapKehadiran();
     } else if (targetId === "panel-skuad") {
       loadAllPlayersData(true);
+    } else if (targetId === "panel-pengurus" && currentAuthSession?.user?.role === "admin") {
+      loadPengurusList();
     }
   });
 });
@@ -226,12 +445,6 @@ navButtons.forEach((btn, nextIdx) => {
 window.addEventListener("resize", () => {
   const activeNav = document.querySelector(".nav-btn.active");
   if (activeNav) updateNavIndicator(activeNav);
-});
-
-// Posisikan indikator awal saat halaman dimuat
-requestAnimationFrame(() => {
-  const initialActiveNav = document.querySelector(".nav-btn.active");
-  if (initialActiveNav) updateNavIndicator(initialActiveNav);
 });
 
 function setStatus(message, type = "") {
@@ -263,7 +476,9 @@ function addHistoryItem(token, label, ok) {
   scanHistory.prepend(li);
 }
 
-// Manajemen Antrean Offline (localStorage)
+// ==========================================
+// 4. ANTREAN OFFLINE & PEMINDAIAN QR
+// ==========================================
 function getOfflineQueue() {
   try {
     return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
@@ -289,7 +504,7 @@ function updateOfflineBadge() {
 
 async function syncOfflineQueue() {
   const queue = getOfflineQueue();
-  if (queue.length === 0 || !navigator.onLine) return;
+  if (queue.length === 0 || !navigator.onLine || !currentAuthSession) return;
 
   btnSyncOffline.disabled = true;
   offlineBadgeText.textContent = "Menyinkronkan...";
@@ -297,12 +512,7 @@ async function syncOfflineQueue() {
 
   for (const item of queue) {
     try {
-      const res = await fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(item)
-      });
-      const result = await res.json();
+      const result = await authPost(item);
       if (result.ok) {
         addHistoryItem(item.qr_token, `${result.player_name || item.qr_token} [Sinkron Offline]`, true);
       }
@@ -321,7 +531,6 @@ async function syncOfflineQueue() {
 btnSyncOffline.addEventListener("click", syncOfflineQueue);
 window.addEventListener("online", syncOfflineQueue);
 
-// Muat Daftar Perangkat Kamera
 async function loadCameras() {
   try {
     const devices = await Html5Qrcode.getCameras();
@@ -343,12 +552,9 @@ async function loadCameras() {
   }
 }
 
-// Fungsi Inti Pengiriman Kehadiran (Scan QR & Absensi Manual)
 async function submitAttendance({ token, attendanceStatus = "Hadir", note = "", sourceMode = "QR" }) {
   const cleanToken = String(token || "").trim();
   const sessionName = (sessionInput.value || "Sesi Umum").trim();
-  const scannerName = (scannerIdInput.value || "PANITIA-01").trim();
-  const pinCode = (pinInput.value || "").trim();
 
   if (!cleanToken || isSending) return;
 
@@ -356,10 +562,9 @@ async function submitAttendance({ token, attendanceStatus = "Hadir", note = "", 
     action: "record",
     qr_token: cleanToken,
     session_id: sessionName,
-    scanner_id: sourceMode === "MANUAL" ? `${scannerName} (Manual)` : scannerName,
+    source_mode: sourceMode,
     status_kehadiran: attendanceStatus,
-    keterangan: note || (sourceMode === "MANUAL" ? `Manual (${attendanceStatus})` : "Scan QR"),
-    pin: pinCode
+    keterangan: note || (sourceMode === "MANUAL" ? `Manual (${attendanceStatus})` : "Scan QR")
   };
 
   isSending = true;
@@ -367,13 +572,7 @@ async function submitAttendance({ token, attendanceStatus = "Hadir", note = "", 
   setStatus(`Mencatat ${cleanToken} (${attendanceStatus}) untuk "${sessionName}"...`, "wait");
 
   try {
-    const res = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    });
-
-    const result = await res.json();
+    const result = await authPost(payload);
     if (result.ok) {
       playFeedback(true);
       setStatus(result.message, "ok");
@@ -410,29 +609,77 @@ async function submitAttendance({ token, attendanceStatus = "Hadir", note = "", 
       });
     }
   } catch (err) {
-    // Simpan ke Antrean Offline jika gagal koneksi jaringan
-    const queue = getOfflineQueue();
-    queue.push(payload);
-    saveOfflineQueue(queue);
+    if (!navigator.onLine) {
+      const queue = getOfflineQueue();
+      queue.push(payload);
+      saveOfflineQueue(queue);
 
-    playFeedback(true);
-    setStatus(`Offline: ${cleanToken} (${attendanceStatus}) disimpan di antrean perangkat.`, "wait");
-    addHistoryItem(cleanToken, `Antrean Offline [${attendanceStatus}] (${sessionName})`, true);
+      playFeedback(true);
+      setStatus(`Offline: ${cleanToken} (${attendanceStatus}) disimpan di antrean perangkat.`, "wait");
+      addHistoryItem(cleanToken, `Antrean Offline [${attendanceStatus}] (${sessionName})`, true);
 
-    showScanPopup({
-      isOk: true,
-      title: `Antrean Offline (${attendanceStatus})`,
-      name: cleanToken,
-      meta: "Tersimpan di perangkat",
-      sub: sessionName
-    });
+      showScanPopup({
+        isOk: true,
+        title: `Antrean Offline (${attendanceStatus})`,
+        name: cleanToken,
+        meta: "Tersimpan di perangkat",
+        sub: sessionName
+      });
+    } else {
+      setStatus("Error koneksi: " + err.message, "err");
+    }
   } finally {
     isSending = false;
     btnManualSubmit.disabled = false;
   }
 }
 
-// Batalkan Scan Terakhir (Undo)
+// Tutup Sesi & Finalisasi Alfa Instan (Konfirmasi 2 Klik)
+btnFinalizeAlfa.addEventListener("click", async () => {
+  const isArmed = btnFinalizeAlfa.getAttribute("data-armed") === "true";
+  const sessionName = (sessionInput.value || "Latihan Rutin").trim();
+
+  if (!isArmed) {
+    btnFinalizeAlfa.setAttribute("data-armed", "true");
+    btnFinalizeAlfa.textContent = `Klik Lagi untuk Finalisasi Alfa (${sessionName})`;
+    btnFinalizeAlfa.style.background = "#fee2e2";
+    setTimeout(() => {
+      if (document.body.contains(btnFinalizeAlfa)) {
+        btnFinalizeAlfa.setAttribute("data-armed", "false");
+        btnFinalizeAlfa.textContent = "Tutup Sesi & Finalisasi Alfa";
+        btnFinalizeAlfa.style.background = "";
+      }
+    }, 4000);
+    return;
+  }
+
+  btnFinalizeAlfa.setAttribute("data-armed", "false");
+  btnFinalizeAlfa.textContent = "Memproses Alfa...";
+  btnFinalizeAlfa.style.background = "";
+  btnFinalizeAlfa.disabled = true;
+
+  try {
+    const result = await authPost({
+      action: "finalize_session_alfa",
+      session_id: sessionName
+    });
+    if (result.ok) {
+      playFeedback(true);
+      setStatus(result.message, "ok");
+      addHistoryItem("FINALISASI", result.message, true);
+    } else {
+      playFeedback(false);
+      setStatus(result.message || "Gagal memfinalisasi sesi.", "err");
+    }
+  } catch (err) {
+    setStatus("Error jaringan: " + err.message, "err");
+  } finally {
+    btnFinalizeAlfa.disabled = false;
+    btnFinalizeAlfa.textContent = "Tutup Sesi & Finalisasi Alfa";
+  }
+});
+
+// Batalkan Catatan Terakhir (Undo)
 btnUndoLast.addEventListener("click", async () => {
   if (!lastRecordedEntry || isSending) return;
 
@@ -441,19 +688,13 @@ btnUndoLast.addEventListener("click", async () => {
   setStatus(`Membatalkan catatan terakhir untuk ${lastRecordedEntry.player_name}...`, "wait");
 
   try {
-    const res = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "undo",
-        qr_token: lastRecordedEntry.qr_token,
-        session_id: lastRecordedEntry.session_id,
-        tanggal: lastRecordedEntry.tanggal,
-        pin: (pinInput.value || "").trim()
-      })
+    const result = await authPost({
+      action: "undo",
+      qr_token: lastRecordedEntry.qr_token,
+      session_id: lastRecordedEntry.session_id,
+      tanggal: lastRecordedEntry.tanggal
     });
 
-    const result = await res.json();
     if (result.ok) {
       setStatus(result.message, "ok");
       addHistoryItem(lastRecordedEntry.qr_token, `DIBATALKAN (${lastRecordedEntry.player_name})`, false);
@@ -470,7 +711,6 @@ btnUndoLast.addEventListener("click", async () => {
   }
 });
 
-// Callback Pemindai QR
 async function onQrDecoded(decodedText) {
   const token = decodedText.trim();
   const now = Date.now();
@@ -488,12 +728,13 @@ async function onQrDecoded(decodedText) {
   });
 }
 
-// Muat Seluruh Data Skuad (untuk Absensi Manual & Panel Kelola Skuad)
+// ==========================================
+// 5. ABSENSI MANUAL & KELOLA SKUAD + EDIT PEMAIN
+// ==========================================
 async function loadAllPlayersData(renderSkuadPanel = false) {
   manualPlayerSearch.placeholder = "Memuat daftar skuad...";
   try {
-    const res = await fetch(`${APPS_SCRIPT_URL}?action=players`);
-    const result = await res.json();
+    const result = await authGet({ action: "players" });
     if (!result.ok) throw new Error(result.message || "Gagal memuat pemain");
 
     allPlayersList = Array.isArray(result.data) ? result.data : [];
@@ -511,7 +752,6 @@ async function loadAllPlayersData(renderSkuadPanel = false) {
   }
 }
 
-// Pencarian Ketik Nama Pemain untuk Absensi Manual
 function renderPlayerSuggestions(queryText) {
   const q = String(queryText || "").trim().toLowerCase();
   if (!q) {
@@ -606,7 +846,6 @@ btnManualSubmit.addEventListener("click", async () => {
 
 btnRefreshPlayers.addEventListener("click", () => loadAllPlayersData(false));
 
-// Panel Kelola Skuad: Auto-Generate Token Berikutnya
 function suggestNextToken() {
   let maxNum = 0;
   allPlayersList.forEach((p) => {
@@ -622,13 +861,11 @@ function suggestNextToken() {
 
 btnAutoToken.addEventListener("click", suggestNextToken);
 
-// Tambah Pemain Baru ke Spreadsheet
 btnAddPlayer.addEventListener("click", async () => {
   const token = newPlayerToken.value.trim();
   const name = newPlayerName.value.trim();
   const position = newPlayerPos.value.trim();
   const status = newPlayerStatus.value.trim();
-  const pin = (pinInput.value || "").trim();
 
   if (!token || !name) {
     addPlayerFeedback.textContent = "Token QR dan Nama Pemain wajib diisi.";
@@ -641,19 +878,13 @@ btnAddPlayer.addEventListener("click", async () => {
   addPlayerFeedback.style.color = "#475569";
 
   try {
-    const res = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "add_player",
-        qr_token: token,
-        player_name: name,
-        position: position,
-        status: status,
-        pin: pin
-      })
+    const result = await authPost({
+      action: "add_player",
+      qr_token: token,
+      player_name: name,
+      position: position,
+      status: status
     });
-    const result = await res.json();
     if (result.ok) {
       addPlayerFeedback.textContent = result.message;
       addPlayerFeedback.style.color = "#15803d";
@@ -671,52 +902,56 @@ btnAddPlayer.addEventListener("click", async () => {
   }
 });
 
-// Ubah PIN Keamanan Panitia di Spreadsheet
-btnChangePin.addEventListener("click", async () => {
-  const oldPin = oldPinChangeInput.value.trim();
-  const newPin = newPinChangeInput.value.trim();
+// Modal Edit Profil Pemain
+function openEditPlayerModal(playerObj) {
+  editOriginalToken.value = playerObj.qr_token;
+  editPlayerToken.value = playerObj.qr_token;
+  editPlayerName.value = playerObj.player_name;
+  editPlayerPos.value = playerObj.position || "Pivot";
+  editPlayerStatus.value = String(playerObj.status || "active").toLowerCase();
+  editPlayerFeedback.textContent = "";
+  editPlayerModal.classList.remove("is-hidden");
+}
 
-  if (!oldPin || !newPin) {
-    pinChangeFeedback.textContent = "PIN lama dan PIN baru wajib diisi.";
-    pinChangeFeedback.style.color = "#b91c1c";
-    return;
-  }
+function closeEditPlayerModal() {
+  editPlayerModal.classList.add("is-hidden");
+}
 
-  btnChangePin.disabled = true;
-  pinChangeFeedback.textContent = "Memperbarui PIN...";
-  pinChangeFeedback.style.color = "#475569";
+btnCloseEditModal.addEventListener("click", closeEditPlayerModal);
+btnCancelEditModal.addEventListener("click", closeEditPlayerModal);
+
+editPlayerForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  btnSaveEditPlayer.disabled = true;
+  editPlayerFeedback.textContent = "Menyimpan perubahan...";
+  editPlayerFeedback.style.color = "#475569";
 
   try {
-    const res = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "change_pin",
-        pin: oldPin,
-        new_pin: newPin
-      })
+    const result = await authPost({
+      action: "edit_player",
+      original_token: editOriginalToken.value.trim(),
+      qr_token: editPlayerToken.value.trim(),
+      player_name: editPlayerName.value.trim(),
+      position: editPlayerPos.value.trim(),
+      status: editPlayerStatus.value.trim()
     });
-    const result = await res.json();
     if (result.ok) {
-      pinChangeFeedback.textContent = result.message;
-      pinChangeFeedback.style.color = "#15803d";
-      pinInput.value = newPin;
-      localStorage.setItem("futsal_scanner_pin", newPin);
-      oldPinChangeInput.value = "";
-      newPinChangeInput.value = "";
+      addPlayerFeedback.textContent = result.message;
+      addPlayerFeedback.style.color = "#15803d";
+      closeEditPlayerModal();
+      await loadAllPlayersData(true);
     } else {
-      pinChangeFeedback.textContent = result.message || "Gagal mengubah PIN.";
-      pinChangeFeedback.style.color = "#b91c1c";
+      editPlayerFeedback.textContent = result.message || "Gagal menyimpan perubahan.";
+      editPlayerFeedback.style.color = "#b91c1c";
     }
   } catch (err) {
-    pinChangeFeedback.textContent = "Error jaringan: " + err.message;
-    pinChangeFeedback.style.color = "#b91c1c";
+    editPlayerFeedback.textContent = "Error jaringan: " + err.message;
+    editPlayerFeedback.style.color = "#b91c1c";
   } finally {
-    btnChangePin.disabled = false;
+    btnSaveEditPlayer.disabled = false;
   }
 });
 
-// Render Tabel Daftar Skuad & Tombol Ubah Status
 function renderSkuadTable() {
   const keyword = (searchSkuadInput.value || "").trim().toLowerCase();
   const filtered = allPlayersList.filter((p) => {
@@ -745,6 +980,13 @@ function renderSkuadTable() {
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button
               type="button"
+              class="btn btn-ghost btn-sm btn-edit-player"
+              data-token="${escapeHtml(p.qr_token)}"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
               class="btn btn-ghost btn-sm btn-toggle-player"
               data-token="${escapeHtml(p.qr_token)}"
               data-next="${nextStatus}"
@@ -756,7 +998,6 @@ function renderSkuadTable() {
               class="btn btn-ghost btn-sm btn-delete-player"
               style="color:#b91c1c;"
               data-token="${escapeHtml(p.qr_token)}"
-              data-name="${escapeHtml(p.player_name)}"
               data-armed="false"
             >
               Hapus
@@ -769,34 +1010,34 @@ function renderSkuadTable() {
 }
 
 skuadTableBody.addEventListener("click", async (e) => {
+  const editBtn = e.target.closest(".btn-edit-player");
+  if (editBtn) {
+    const token = editBtn.getAttribute("data-token");
+    const found = allPlayersList.find((p) => String(p.qr_token).trim() === token);
+    if (found) openEditPlayerModal(found);
+    return;
+  }
+
   const toggleBtn = e.target.closest(".btn-toggle-player");
   if (toggleBtn) {
     const targetToken = toggleBtn.getAttribute("data-token");
     const nextStatus = toggleBtn.getAttribute("data-next");
-    const pin = (pinInput.value || "").trim();
 
     toggleBtn.disabled = true;
     toggleBtn.textContent = "Menyimpan...";
 
     try {
-      const res = await fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          action: "toggle_player_status",
-          qr_token: targetToken,
-          new_status: nextStatus,
-          pin: pin
-        })
+      const result = await authPost({
+        action: "toggle_player_status",
+        qr_token: targetToken,
+        new_status: nextStatus
       });
-      const result = await res.json();
       if (result.ok) {
         await loadAllPlayersData(true);
       } else {
         addPlayerFeedback.textContent = result.message || "Gagal mengubah status pemain.";
         addPlayerFeedback.style.color = "#b91c1c";
         toggleBtn.disabled = false;
-        toggleBtn.textContent = nextStatus === "inactive" ? "Nonaktifkan" : "Aktifkan";
       }
     } catch (err) {
       toggleBtn.disabled = false;
@@ -804,7 +1045,6 @@ skuadTableBody.addEventListener("click", async (e) => {
     return;
   }
 
-  // Konfirmasi dua klik untuk Hapus Pemain Permanen (tanpa popup alert/confirm)
   const delBtn = e.target.closest(".btn-delete-player");
   if (delBtn) {
     const isArmed = delBtn.getAttribute("data-armed") === "true";
@@ -823,21 +1063,14 @@ skuadTableBody.addEventListener("click", async (e) => {
     }
 
     const targetToken = delBtn.getAttribute("data-token");
-    const pin = (pinInput.value || "").trim();
     delBtn.disabled = true;
     delBtn.textContent = "Menghapus...";
 
     try {
-      const res = await fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          action: "delete_player",
-          qr_token: targetToken,
-          pin: pin
-        })
+      const result = await authPost({
+        action: "delete_player",
+        qr_token: targetToken
       });
-      const result = await res.json();
       if (result.ok) {
         addPlayerFeedback.textContent = result.message;
         addPlayerFeedback.style.color = "#15803d";
@@ -858,7 +1091,293 @@ skuadTableBody.addEventListener("click", async (e) => {
 searchSkuadInput.addEventListener("input", renderSkuadTable);
 btnReloadSkuadTable.addEventListener("click", () => loadAllPlayersData(true));
 
-// Kontrol Kamera
+// ==========================================
+// 6. MANAJEMEN AKUN PENGURUS & GANTI PASSWORD
+// ==========================================
+btnChangeOwnPass.addEventListener("click", async () => {
+  const oldPass = oldOwnPassInput.value;
+  const newPass = newOwnPassInput.value;
+
+  if (!oldPass || newPass.length < 6) {
+    ownPassFeedback.textContent = "Isi password lama dan password baru minimal 6 karakter.";
+    ownPassFeedback.style.color = "#b91c1c";
+    return;
+  }
+
+  btnChangeOwnPass.disabled = true;
+  ownPassFeedback.textContent = "Memperbarui password...";
+  ownPassFeedback.style.color = "#475569";
+
+  try {
+    const result = await authPost({
+      action: "change_own_password",
+      old_password: oldPass,
+      new_password: newPass
+    });
+    if (result.ok) {
+      ownPassFeedback.textContent = result.message;
+      ownPassFeedback.style.color = "#15803d";
+      oldOwnPassInput.value = "";
+      newOwnPassInput.value = "";
+    } else {
+      ownPassFeedback.textContent = result.message || "Gagal mengubah password.";
+      ownPassFeedback.style.color = "#b91c1c";
+    }
+  } catch (err) {
+    ownPassFeedback.textContent = "Error jaringan: " + err.message;
+    ownPassFeedback.style.color = "#b91c1c";
+  } finally {
+    btnChangeOwnPass.disabled = false;
+  }
+});
+
+btnAddPengurus.addEventListener("click", async () => {
+  const username = newPengurusUser.value.trim();
+  const nama = newPengurusNama.value.trim();
+  const password = newPengurusPass.value;
+  const role = newPengurusRole.value;
+
+  if (!username || !nama || password.length < 6) {
+    addPengurusFeedback.textContent = "Username, nama lengkap, dan password (min. 6 karakter) wajib diisi.";
+    addPengurusFeedback.style.color = "#b91c1c";
+    return;
+  }
+
+  btnAddPengurus.disabled = true;
+  addPengurusFeedback.textContent = "Membuat akun pengurus...";
+  addPengurusFeedback.style.color = "#475569";
+
+  try {
+    const result = await authPost({
+      action: "add_pengurus",
+      username,
+      nama_pengurus: nama,
+      password,
+      role
+    });
+    if (result.ok) {
+      addPengurusFeedback.textContent = result.message;
+      addPengurusFeedback.style.color = "#15803d";
+      newPengurusUser.value = "";
+      newPengurusNama.value = "";
+      newPengurusPass.value = "";
+      await loadPengurusList();
+    } else {
+      addPengurusFeedback.textContent = result.message || "Gagal membuat akun pengurus.";
+      addPengurusFeedback.style.color = "#b91c1c";
+    }
+  } catch (err) {
+    addPengurusFeedback.textContent = "Error jaringan: " + err.message;
+    addPengurusFeedback.style.color = "#b91c1c";
+  } finally {
+    btnAddPengurus.disabled = false;
+  }
+});
+
+async function loadPengurusList() {
+  if (currentAuthSession?.user?.role !== "admin") return;
+  pengurusTableBody.innerHTML = `<tr><td colspan="5">Memuat daftar pengurus...</td></tr>`;
+
+  try {
+    const result = await authGet({ action: "pengurus_list" });
+    if (!result.ok) throw new Error(result.message || "Gagal memuat daftar pengurus");
+
+    cachedPengurusList = result.data || [];
+    if (cachedPengurusList.length === 0) {
+      pengurusTableBody.innerHTML = `<tr><td colspan="5">Belum ada data pengurus.</td></tr>`;
+      return;
+    }
+
+    pengurusTableBody.innerHTML = cachedPengurusList.map((p) => {
+      const isActive = p.status === "active";
+      const nextSt = isActive ? "inactive" : "active";
+      const isSelf = p.username === currentAuthSession.user.username;
+      return `
+        <tr>
+          <td><strong>${escapeHtml(p.username)}</strong></td>
+          <td>${escapeHtml(p.nama_pengurus)}</td>
+          <td><span class="pos-pill">${escapeHtml(p.role)}</span></td>
+          <td><span class="att-badge ${isActive ? "att-hadir" : "att-alfa"}">${escapeHtml(p.status)}</span></td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-ghost btn-sm btn-edit-pengurus" data-user="${escapeHtml(p.username)}">
+                Edit
+              </button>
+              ${!isSelf ? `
+                <button type="button" class="btn btn-ghost btn-sm btn-toggle-pengurus" data-user="${escapeHtml(p.username)}" data-next="${nextSt}">
+                  ${isActive ? "Nonaktifkan" : "Aktifkan"}
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm btn-delete-pengurus" style="color:#b91c1c;" data-user="${escapeHtml(p.username)}" data-armed="false">
+                  Hapus
+                </button>
+              ` : `<span class="meta-muted" style="align-self:center;">(Akun Anda)</span>`}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  } catch (err) {
+    pengurusTableBody.innerHTML = `<tr><td colspan="5">Error: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function openEditPengurusModal(pObj) {
+  const isSelf = pObj.username === currentAuthSession?.user?.username;
+  editOrigPengurusUser.value = pObj.username;
+  editPengurusUser.value = pObj.username;
+  editPengurusNama.value = pObj.nama_pengurus;
+  editPengurusRole.value = pObj.role || "pengurus";
+  editPengurusStatus.value = pObj.status || "active";
+  editPengurusRole.disabled = isSelf;
+  editPengurusStatus.disabled = isSelf;
+  editPengurusNewPass.value = "";
+  editPengurusFeedback.textContent = isSelf
+    ? "Role & status akun Anda sendiri dikunci agar tidak terkunci keluar."
+    : "";
+  editPengurusModal.classList.remove("is-hidden");
+}
+
+function closeEditPengurusModal() {
+  editPengurusModal.classList.add("is-hidden");
+}
+
+btnCloseEditPengurusModal.addEventListener("click", closeEditPengurusModal);
+btnCancelEditPengurusModal.addEventListener("click", closeEditPengurusModal);
+
+editPengurusForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const origUser = editOrigPengurusUser.value.trim();
+  const newUser = editPengurusUser.value.trim();
+  const newNama = editPengurusNama.value.trim();
+  const newRole = editPengurusRole.value;
+  const newStatus = editPengurusStatus.value;
+  const newPass = editPengurusNewPass.value;
+
+  if (!newUser || !newNama) {
+    editPengurusFeedback.textContent = "Username dan Nama Pengurus wajib diisi.";
+    editPengurusFeedback.style.color = "#b91c1c";
+    return;
+  }
+  if (newPass && newPass.length < 6) {
+    editPengurusFeedback.textContent = "Password baru minimal 6 karakter.";
+    editPengurusFeedback.style.color = "#b91c1c";
+    return;
+  }
+
+  btnSaveEditPengurus.disabled = true;
+  editPengurusFeedback.textContent = "Menyimpan perubahan...";
+  editPengurusFeedback.style.color = "#475569";
+
+  try {
+    const payload = {
+      action: "update_pengurus",
+      username: origUser,
+      new_username: newUser,
+      new_nama_pengurus: newNama,
+      new_role: newRole,
+      new_status: newStatus
+    };
+    if (newPass) payload.reset_password = newPass;
+
+    const result = await authPost(payload);
+    if (result.ok) {
+      if (result.new_session_token && result.updated_user) {
+        saveAuthSession({
+          session_token: result.new_session_token,
+          user: result.updated_user
+        });
+        activePengurusName.textContent = result.updated_user.nama_pengurus || result.updated_user.username;
+      }
+      addPengurusFeedback.textContent = result.message;
+      addPengurusFeedback.style.color = "#15803d";
+      closeEditPengurusModal();
+      await loadPengurusList();
+    } else {
+      editPengurusFeedback.textContent = result.message || "Gagal menyimpan perubahan.";
+      editPengurusFeedback.style.color = "#b91c1c";
+    }
+  } catch (err) {
+    editPengurusFeedback.textContent = "Error jaringan: " + err.message;
+    editPengurusFeedback.style.color = "#b91c1c";
+  } finally {
+    btnSaveEditPengurus.disabled = false;
+  }
+});
+
+pengurusTableBody.addEventListener("click", async (e) => {
+  const editBtn = e.target.closest(".btn-edit-pengurus");
+  if (editBtn) {
+    const uname = editBtn.getAttribute("data-user");
+    const found = cachedPengurusList.find((p) => p.username === uname);
+    if (found) openEditPengurusModal(found);
+    return;
+  }
+
+  const toggleBtn = e.target.closest(".btn-toggle-pengurus");
+  if (toggleBtn) {
+    const uname = toggleBtn.getAttribute("data-user");
+    const nextSt = toggleBtn.getAttribute("data-next");
+    toggleBtn.disabled = true;
+    try {
+      const result = await authPost({
+        action: "update_pengurus",
+        username: uname,
+        new_status: nextSt
+      });
+      if (result.ok) await loadPengurusList();
+    } finally {
+      toggleBtn.disabled = false;
+    }
+    return;
+  }
+
+  const delBtn = e.target.closest(".btn-delete-pengurus");
+  if (delBtn) {
+    const isArmed = delBtn.getAttribute("data-armed") === "true";
+    if (!isArmed) {
+      delBtn.setAttribute("data-armed", "true");
+      delBtn.textContent = "Yakin Hapus?";
+      delBtn.style.background = "#fef2f2";
+      setTimeout(() => {
+        if (document.body.contains(delBtn)) {
+          delBtn.setAttribute("data-armed", "false");
+          delBtn.textContent = "Hapus";
+          delBtn.style.background = "";
+        }
+      }, 3500);
+      return;
+    }
+
+    const uname = delBtn.getAttribute("data-user");
+    delBtn.disabled = true;
+    delBtn.textContent = "Menghapus...";
+    try {
+      const result = await authPost({
+        action: "delete_pengurus",
+        username: uname
+      });
+      if (result.ok) {
+        addPengurusFeedback.textContent = result.message;
+        addPengurusFeedback.style.color = "#15803d";
+        await loadPengurusList();
+      } else {
+        addPengurusFeedback.textContent = result.message || "Gagal menghapus pengurus.";
+        addPengurusFeedback.style.color = "#b91c1c";
+        delBtn.disabled = false;
+        delBtn.textContent = "Hapus";
+      }
+    } catch (err) {
+      delBtn.disabled = false;
+      delBtn.textContent = "Hapus";
+    }
+  }
+});
+
+btnReloadPengurus.addEventListener("click", loadPengurusList);
+
+// ==========================================
+// 7. KONTROL KAMERA, RIWAYAT, RINGKASAN & WA
+// ==========================================
 btnStart.addEventListener("click", async () => {
   const cameraId = cameraSelect.value;
   if (!cameraId || isScanning) return;
@@ -891,7 +1410,6 @@ btnStop.addEventListener("click", async () => {
   setStatus("Pemindaian dihentikan.");
 });
 
-// Helper Badge Status Kehadiran
 function renderStatusBadge(statusText) {
   const st = String(statusText || "Hadir").trim();
   const key = st.toLowerCase();
@@ -902,7 +1420,6 @@ function renderStatusBadge(statusText) {
   return `<span class="att-badge ${cls}">${escapeHtml(st)}</span>`;
 }
 
-// Render Tabel Riwayat Absensi
 function renderHistoryTable() {
   const historyStatus = document.getElementById("historyStatus");
   const tbody = document.getElementById("historyTableBody");
@@ -913,28 +1430,43 @@ function renderHistoryTable() {
     const rowStatus = String(r.status_kehadiran || "Hadir").toLowerCase();
     if (statusFilter && rowStatus !== statusFilter) return false;
     if (!keyword) return true;
-    return [r.player_name, r.keterangan, r.qr_token, r.sesi, rowStatus]
+    return [r.player_name, r.keterangan, r.qr_token, r.sesi, r.scanner_id, rowStatus]
       .some((field) => String(field || "").toLowerCase().includes(keyword));
   });
 
   historyStatus.textContent = `Menampilkan ${filtered.length} dari ${cachedHistoryRows.length} catatan.`;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8">Tidak ada data yang cocok dengan filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9">Tidak ada data yang cocok dengan filter.</td></tr>`;
     return;
   }
 
+  const isAdmin = currentAuthSession?.user?.role === "admin";
+
   tbody.innerHTML = filtered.map((r) => {
     const curSt = String(r.status_kehadiran || "Hadir").trim();
+    const deleteCell = isAdmin
+      ? `<button
+          type="button"
+          class="btn btn-ghost btn-sm btn-delete-log"
+          style="color:#b91c1c;"
+          data-token="${escapeHtml(r.qr_token)}"
+          data-date="${escapeHtml(r.tanggal)}"
+          data-time="${escapeHtml(r.jam)}"
+          data-session="${escapeHtml(r.sesi)}"
+          data-armed="false"
+        >Hapus</button>`
+      : `<span class="meta-muted">-</span>`;
+
     return `
       <tr>
         <td>${escapeHtml(r.tanggal)}</td>
         <td>${escapeHtml(r.jam)}</td>
         <td>${escapeHtml(r.sesi)}</td>
-        <td><strong>${escapeHtml(r.player_name)}</strong></td>
+        <td><strong>${escapeHtml(r.player_name)}</strong><div class="meta-muted">${escapeHtml(r.qr_token)}</div></td>
         <td>${renderStatusBadge(curSt)}</td>
         <td class="meta-muted">${escapeHtml(r.keterangan || "-")}</td>
-        <td class="meta-muted">${escapeHtml(r.qr_token)}</td>
+        <td class="meta-muted">${escapeHtml(r.scanner_id || "-")}</td>
         <td>
           <select
             class="history-status-select"
@@ -950,12 +1482,58 @@ function renderHistoryTable() {
             <option value="Alfa" ${curSt === "Alfa" ? "selected" : ""}>Alfa</option>
           </select>
         </td>
+        <td>${deleteCell}</td>
       </tr>
     `;
   }).join("");
 }
 
-// Listener Perubahan Status pada Tabel Riwayat Absensi
+document.getElementById("historyTableBody").addEventListener("click", async (e) => {
+  const delBtn = e.target.closest(".btn-delete-log");
+  if (!delBtn) return;
+
+  const isArmed = delBtn.getAttribute("data-armed") === "true";
+  if (!isArmed) {
+    delBtn.setAttribute("data-armed", "true");
+    delBtn.textContent = "Yakin?";
+    delBtn.style.background = "#fef2f2";
+    setTimeout(() => {
+      if (document.body.contains(delBtn)) {
+        delBtn.setAttribute("data-armed", "false");
+        delBtn.textContent = "Hapus";
+        delBtn.style.background = "";
+      }
+    }, 3500);
+    return;
+  }
+
+  const historyStatus = document.getElementById("historyStatus");
+  delBtn.disabled = true;
+  delBtn.textContent = "Menghapus...";
+
+  try {
+    const result = await authPost({
+      action: "delete_log",
+      qr_token: delBtn.getAttribute("data-token"),
+      tanggal: delBtn.getAttribute("data-date"),
+      jam: delBtn.getAttribute("data-time"),
+      session_id: delBtn.getAttribute("data-session")
+    });
+    if (result.ok) {
+      historyStatus.textContent = result.message;
+      await loadRiwayatAbsensi();
+    } else {
+      historyStatus.textContent = result.message || "Gagal menghapus baris riwayat.";
+      delBtn.disabled = false;
+      delBtn.textContent = "Hapus";
+    }
+  } catch (err) {
+    historyStatus.textContent = "Error koneksi: " + err.message;
+    delBtn.disabled = false;
+    delBtn.textContent = "Hapus";
+  }
+});
+
 document.getElementById("historyTableBody").addEventListener("change", async (e) => {
   const sel = e.target.closest(".history-status-select");
   if (!sel) return;
@@ -966,26 +1544,18 @@ document.getElementById("historyTableBody").addEventListener("change", async (e)
   const token = sel.getAttribute("data-token");
   const tanggal = sel.getAttribute("data-date");
   const sesi = sel.getAttribute("data-session");
-  const pin = (pinInput.value || "").trim();
 
   sel.disabled = true;
   historyStatus.textContent = `Memperbarui status ${token} menjadi ${newStatus}...`;
 
   try {
-    const res = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "update_log_status",
-        qr_token: token,
-        tanggal: tanggal,
-        session_id: sesi,
-        new_status: newStatus,
-        keterangan: `Diubah manual ke ${newStatus}`,
-        pin: pin
-      })
+    const result = await authPost({
+      action: "update_log_status",
+      qr_token: token,
+      tanggal: tanggal,
+      session_id: sesi,
+      new_status: newStatus
     });
-    const result = await res.json();
     if (result.ok) {
       historyStatus.textContent = result.message;
       await loadRiwayatAbsensi();
@@ -1005,18 +1575,19 @@ async function loadRiwayatAbsensi() {
   const historyStatus = document.getElementById("historyStatus");
   const tbody = document.getElementById("historyTableBody");
   const dateVal = document.getElementById("filterDate").value.trim();
+  const monthVal = document.getElementById("filterHistoryMonth").value.trim();
   const sessionVal = document.getElementById("filterSession").value.trim();
 
   historyStatus.textContent = "Memuat riwayat dari database...";
   tbody.innerHTML = "";
 
   try {
-    const params = new URLSearchParams({ action: "history" });
-    if (dateVal) params.set("date", dateVal);
-    if (sessionVal) params.set("session", sessionVal);
+    const params = { action: "history" };
+    if (dateVal) params.date = dateVal;
+    if (!dateVal && monthVal) params.month = monthVal;
+    if (sessionVal) params.session = sessionVal;
 
-    const res = await fetch(`${APPS_SCRIPT_URL}?${params.toString()}`);
-    const result = await res.json();
+    const result = await authGet(params);
     if (!result.ok) throw new Error(result.message || "Gagal mengambil riwayat");
 
     cachedHistoryRows = result.data || [];
@@ -1026,12 +1597,11 @@ async function loadRiwayatAbsensi() {
   }
 }
 
-// Render Tabel Ringkasan Kehadiran (Hadir, Izin, Sakit, Alfa, Rasio) & KPI Cards
+// Render Tabel Ringkasan Kehadiran (Hadir, Izin, Sakit, Alfa, Rasio & Peringatan Alfa >= 3)
 function renderRekapTable() {
   const tbody = document.getElementById("rekapTableBody");
   const keyword = (document.getElementById("searchRekapInput").value || "").trim().toLowerCase();
 
-  // Hitung KPI dari seluruh skuad aktif
   const activeRows = cachedRekapRows.filter(
     (r) => String(r.status || "active").trim().toLowerCase() === "active"
   );
@@ -1080,14 +1650,22 @@ function renderRekapTable() {
 
   tbody.innerHTML = filtered.map((r) => {
     const pct = Math.min(100, Math.max(0, Number(r.persentase) || 0));
+    const alfaCount = Number(r.alfa) || 0;
+    const alfaWarningBadge = alfaCount >= 3
+      ? `<span class="alfa-warn-pill" title="Perhatian disiplin: Alfa 3x atau lebih">Peringatan Alfa</span>`
+      : "";
+
     return `
       <tr>
-        <td><strong>${escapeHtml(r.player_name)}</strong><div class="meta-muted">${escapeHtml(r.qr_token)}</div></td>
+        <td>
+          <strong>${escapeHtml(r.player_name)}</strong>${alfaWarningBadge}
+          <div class="meta-muted">${escapeHtml(r.qr_token)}</div>
+        </td>
         <td>${r.position ? `<span class="pos-pill">${escapeHtml(r.position)}</span>` : "-"}</td>
         <td><strong style="color:#15803d;">${r.hadir ?? 0}</strong></td>
         <td><strong style="color:#1d4ed8;">${r.izin ?? 0}</strong></td>
         <td><strong style="color:#b45309;">${r.sakit ?? 0}</strong></td>
-        <td><strong style="color:#b91c1c;">${r.alfa ?? 0}</strong></td>
+        <td><strong style="color:#b91c1c;">${alfaCount}</strong></td>
         <td>
           <div class="ratio-wrap">
             <div class="ratio-bar"><div class="ratio-fill" style="width:${pct}%"></div></div>
@@ -1109,11 +1687,10 @@ async function loadRekapKehadiran() {
   tbody.innerHTML = "";
 
   try {
-    const params = new URLSearchParams({ action: "rekap" });
-    if (monthVal) params.set("month", monthVal);
+    const params = { action: "rekap" };
+    if (monthVal) params.month = monthVal;
 
-    const res = await fetch(`${APPS_SCRIPT_URL}?${params.toString()}`);
-    const result = await res.json();
+    const result = await authGet(params);
     if (!result.ok) throw new Error(result.message || "Gagal memuat ringkasan");
 
     cachedRekapRows = result.data || [];
@@ -1212,9 +1789,9 @@ function downloadCsvFile(filename, headers, rows) {
 document.getElementById("btnExportHistoryCsv").addEventListener("click", () => {
   if (!cachedHistoryRows.length) return;
   const rows = cachedHistoryRows.map((r) => [
-    r.tanggal, r.jam, r.sesi, r.player_name, r.status_kehadiran || "Hadir", r.keterangan || "-", r.qr_token
+    r.tanggal, r.jam, r.sesi, r.player_name, r.status_kehadiran || "Hadir", r.keterangan || "-", r.scanner_id || "-", r.qr_token
   ]);
-  downloadCsvFile("riwayat_absensi_futsal_itda.csv", ["Tanggal", "Jam", "Sesi", "Nama", "Status", "Keterangan", "Token"], rows);
+  downloadCsvFile("riwayat_absensi_futsal_itda.csv", ["Tanggal", "Jam", "Sesi", "Nama", "Status", "Keterangan", "Pengurus", "Token"], rows);
 });
 
 document.getElementById("btnExportRekapCsv").addEventListener("click", () => {
@@ -1231,7 +1808,41 @@ document.getElementById("searchHistoryInput").addEventListener("input", renderHi
 document.getElementById("filterAttStatus").addEventListener("change", renderHistoryTable);
 document.getElementById("searchRekapInput").addEventListener("input", renderRekapTable);
 
-// Inisialisasi Awal
-updateOfflineBadge();
-loadCameras();
-loadAllPlayersData(false);
+// Auto-reset salah satu filter waktu pada Riwayat agar tidak bertabrakan
+document.getElementById("filterDate").addEventListener("change", (e) => {
+  if (e.target.value) document.getElementById("filterHistoryMonth").value = "";
+});
+document.getElementById("filterHistoryMonth").addEventListener("change", (e) => {
+  if (e.target.value) document.getElementById("filterDate").value = "";
+});
+
+// ==========================================
+// 8. INISIALISASI SESI SAAT HALAMAN DIBUKA
+// ==========================================
+(async function initAppAuth() {
+  const stored = getStoredAuth();
+  if (!stored) {
+    lockApplication();
+    return;
+  }
+
+  currentAuthSession = stored;
+  try {
+    const check = await authGet({ action: "verify_session" });
+    if (check.ok && check.user) {
+      unlockApplication({
+        session_token: stored.session_token,
+        user: check.user
+      });
+    } else {
+      lockApplication("Sesi pengurus telah berakhir. Silakan login kembali.");
+    }
+  } catch (e) {
+    // Jika sedang offline di lapangan tetapi sesi lokal belum kadaluarsa, tetap izinkan masuk
+    if (!navigator.onLine) {
+      unlockApplication(stored);
+    } else {
+      lockApplication("Silakan login menggunakan akun pengurus.");
+    }
+  }
+})();
