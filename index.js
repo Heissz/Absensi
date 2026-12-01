@@ -18,10 +18,13 @@ const btnLoginSubmit = document.getElementById("btnLoginSubmit");
 const btnLogout = document.getElementById("btnLogout");
 const activePengurusName = document.getElementById("activePengurusName");
 const activePengurusRole = document.getElementById("activePengurusRole");
+const testerModeBanner = document.getElementById("testerModeBanner");
 
 // Elemen DOM Utama
 const html5QrCode = new Html5Qrcode("reader");
 const sessionInput = document.getElementById("sessionInput");
+const toggleIncludeCoaches = document.getElementById("toggleIncludeCoaches");
+const coachToggleDesc = document.getElementById("coachToggleDesc");
 const cameraSelect = document.getElementById("cameraSelect");
 const btnStart = document.getElementById("btnStart");
 const btnStop = document.getElementById("btnStop");
@@ -58,21 +61,25 @@ const btnRefreshPlayers = document.getElementById("btnRefreshPlayers");
 // Elemen DOM Kelola Skuad & Modal Edit Pemain
 const newPlayerToken = document.getElementById("newPlayerToken");
 const newPlayerName = document.getElementById("newPlayerName");
+const newPlayerEmail = document.getElementById("newPlayerEmail");
 const newPlayerPos = document.getElementById("newPlayerPos");
 const newPlayerStatus = document.getElementById("newPlayerStatus");
 const btnAutoToken = document.getElementById("btnAutoToken");
 const btnAddPlayer = document.getElementById("btnAddPlayer");
 const addPlayerFeedback = document.getElementById("addPlayerFeedback");
 const searchSkuadInput = document.getElementById("searchSkuadInput");
+const filterSkuadEmail = document.getElementById("filterSkuadEmail");
 const btnReloadSkuadTable = document.getElementById("btnReloadSkuadTable");
 const skuadTableBody = document.getElementById("skuadTableBody");
 const skuadCountBadge = document.getElementById("skuadCountBadge");
+const btnBroadcastQrEmail = document.getElementById("btnBroadcastQrEmail");
 
 const editPlayerModal = document.getElementById("editPlayerModal");
 const editPlayerForm = document.getElementById("editPlayerForm");
 const editOriginalToken = document.getElementById("editOriginalToken");
 const editPlayerToken = document.getElementById("editPlayerToken");
 const editPlayerName = document.getElementById("editPlayerName");
+const editPlayerEmail = document.getElementById("editPlayerEmail");
 const editPlayerPos = document.getElementById("editPlayerPos");
 const editPlayerStatus = document.getElementById("editPlayerStatus");
 const editPlayerFeedback = document.getElementById("editPlayerFeedback");
@@ -111,6 +118,7 @@ const btnCancelEditPengurusModal = document.getElementById("btnCancelEditPenguru
 const btnSaveEditPengurus = document.getElementById("btnSaveEditPengurus");
 
 let currentAuthSession = null;
+let includeCoachesInAttendance = false;
 let idleTimerId = null;
 let isScanning = false;
 let isSending = false;
@@ -125,6 +133,32 @@ let cachedHistoryRows = [];
 let cachedRekapRows = [];
 let cachedPengurusList = [];
 let lastRecordedEntry = null;
+let sharedAudioCtx = null;
+
+function debounce(fn, delayMs = 150) {
+  let timer = null;
+  return function (...args) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), delayMs);
+  };
+}
+
+function isCoachPosition(pos) {
+  const p = String(pos || "").trim().toLowerCase();
+  return p === "coach" || p === "ass. coach" || p === "ass coach";
+}
+
+function updateCoachToggleUi(flag) {
+  includeCoachesInAttendance = Boolean(flag);
+  if (toggleIncludeCoaches) {
+    toggleIncludeCoaches.checked = includeCoachesInAttendance;
+  }
+  if (coachToggleDesc) {
+    coachToggleDesc.textContent = includeCoachesInAttendance
+      ? "Aktif: Coach & Ass. Coach ikut dihitung sebagai peserta wajib hadir."
+      : "Nonaktif: Staf pelatih tidak dicatat Alfa otomatis & dikecualikan dari rasio tim.";
+  }
+}
 
 // ==========================================
 // 1. MANAJEMEN SESI PENGURUS & IDLE TIMEOUT
@@ -167,6 +201,7 @@ async function lockApplication(reasonMsg = "") {
   localStorage.removeItem(AUTH_STORAGE_KEY);
 
   appShell.classList.add("is-hidden");
+  testerModeBanner.classList.add("is-hidden");
   loginGate.classList.remove("is-hidden");
   loginPassword.value = "";
 
@@ -190,18 +225,30 @@ function resetIdleTimer() {
   window.addEventListener(evt, resetIdleTimer, { passive: true });
 });
 
-function unlockApplication(sessionObj) {
+function unlockApplication(sessionObj, serverIncludeCoaches = null) {
   saveAuthSession(sessionObj);
   const u = sessionObj.user;
+  const roleStr = String(u.role || "pengurus").trim().toLowerCase();
 
   activePengurusName.textContent = u.nama_pengurus || u.username;
-  activePengurusRole.textContent = u.role || "pengurus";
-  pengurusRoleBadge.textContent = `Role: ${(u.role || "pengurus").toUpperCase()}`;
+  activePengurusRole.textContent = roleStr;
+  activePengurusRole.classList.toggle("is-tester", roleStr === "tester");
+  pengurusRoleBadge.textContent = `Role: ${roleStr.toUpperCase()}`;
 
-  if (u.role === "admin") {
+  if (roleStr === "tester") {
+    testerModeBanner.classList.remove("is-hidden");
+  } else {
+    testerModeBanner.classList.add("is-hidden");
+  }
+
+  if (roleStr === "admin") {
     adminPengurusSection.classList.remove("is-hidden");
   } else {
     adminPengurusSection.classList.add("is-hidden");
+  }
+
+  if (typeof serverIncludeCoaches === "boolean") {
+    updateCoachToggleUi(serverIncludeCoaches);
   }
 
   loginGate.classList.add("is-hidden");
@@ -211,6 +258,8 @@ function unlockApplication(sessionObj) {
   requestAnimationFrame(() => {
     const initialActiveNav = document.querySelector(".nav-btn.active");
     if (initialActiveNav) updateNavIndicator(initialActiveNav);
+    const initialActiveChip = document.querySelector(".chip-btn.active");
+    updateChipIndicator(initialActiveChip);
   });
 
   updateOfflineBadge();
@@ -240,10 +289,13 @@ loginForm.addEventListener("submit", async (e) => {
     });
     const result = await res.json();
     if (result.ok && result.session_token) {
-      unlockApplication({
-        session_token: result.session_token,
-        user: result.user
-      });
+      unlockApplication(
+        {
+          session_token: result.session_token,
+          user: result.user
+        },
+        result.include_coaches
+      );
     } else {
       loginFeedback.textContent = result.message || "Username atau password salah.";
       loginFeedback.classList.remove("is-hidden");
@@ -261,7 +313,6 @@ btnLogout.addEventListener("click", () => {
   lockApplication("Anda telah keluar dari sesi pengurus.");
 });
 
-// Helper Fetch Terautentikasi (Otomatis Menyertakan Token Sesi Pengurus)
 async function authGet(paramsObj) {
   if (!currentAuthSession) {
     lockApplication("Silakan login terlebih dahulu.");
@@ -302,7 +353,33 @@ async function authPost(payloadObj) {
 }
 
 // ==========================================
-// 2. KARTU POPUP KONFIRMASI & AUDIO HAPTIC
+// 2. TOGGLE KEIKUTSERTAAN COACH & ASS. COACH
+// ==========================================
+if (toggleIncludeCoaches) {
+  toggleIncludeCoaches.addEventListener("change", async () => {
+    const nextVal = toggleIncludeCoaches.checked;
+    updateCoachToggleUi(nextVal);
+    setStatus("Menyimpan pengaturan keikutsertaan pelatih...", "wait");
+
+    try {
+      const result = await authPost({
+        action: "set_include_coaches",
+        include_coaches: nextVal
+      });
+      if (result.ok) {
+        setStatus(result.message, "ok");
+        if (cachedRekapRows.length > 0) renderRekapTable();
+      } else {
+        setStatus(result.message || "Gagal memperbarui pengaturan pelatih.", "err");
+      }
+    } catch (err) {
+      setStatus("Error jaringan: " + err.message, "err");
+    }
+  });
+}
+
+// ==========================================
+// 3. KARTU POPUP KONFIRMASI & AUDIO HAPTIC
 // ==========================================
 function showScanPopup({ isOk, title, name, meta, sub }) {
   if (!scanResultOverlay) return;
@@ -348,7 +425,14 @@ function playFeedback(isSuccess) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume();
+    }
+
+    const ctx = sharedAudioCtx;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -375,22 +459,43 @@ function playFeedback(isSuccess) {
 }
 
 // ==========================================
-// 3. NAVIGASI SIDEBAR & ANIMASI LATERAL
+// 4. NAVIGASI SIDEBAR & SLIDING PRESET CHIPS
 // ==========================================
+const presetChipsWrap = document.getElementById("presetChipsWrap");
+const chipActivePill = document.getElementById("chipActivePill");
+
+function updateChipIndicator(activeChip) {
+  if (!presetChipsWrap || !chipActivePill) return;
+  if (!activeChip) {
+    chipActivePill.style.opacity = "0";
+    return;
+  }
+  presetChipsWrap.classList.add("pill-ready");
+  chipActivePill.style.width = `${activeChip.offsetWidth}px`;
+  chipActivePill.style.height = `${activeChip.offsetHeight}px`;
+  chipActivePill.style.transform = `translate3d(${activeChip.offsetLeft}px, ${activeChip.offsetTop}px, 0)`;
+  chipActivePill.style.opacity = "1";
+}
+
 document.querySelectorAll(".chip-btn").forEach((chip) => {
   chip.addEventListener("click", () => {
     document.querySelectorAll(".chip-btn").forEach((c) => c.classList.remove("active"));
     chip.classList.add("active");
+    updateChipIndicator(chip);
     sessionInput.value = chip.getAttribute("data-session") || "";
   });
 });
 
 sessionInput.addEventListener("input", () => {
   const val = sessionInput.value.trim().toLowerCase();
+  let matchedChip = null;
   document.querySelectorAll(".chip-btn").forEach((c) => {
     const preset = (c.getAttribute("data-session") || "").toLowerCase();
-    c.classList.toggle("active", preset === val);
+    const isMatch = preset === val;
+    c.classList.toggle("active", isMatch);
+    if (isMatch) matchedChip = c;
   });
+  updateChipIndicator(matchedChip);
 });
 
 const mainNavList = document.getElementById("mainNavList");
@@ -430,14 +535,20 @@ navButtons.forEach((btn, nextIdx) => {
       targetPanel.classList.add("active", isBackward ? "slide-backward" : "slide-forward");
     }
 
-    if (targetId === "panel-history") {
-      loadRiwayatAbsensi();
-    } else if (targetId === "panel-rekap") {
-      loadRekapKehadiran();
-    } else if (targetId === "panel-skuad") {
-      loadAllPlayersData(true);
-    } else if (targetId === "panel-pengurus" && currentAuthSession?.user?.role === "admin") {
-      loadPengurusList();
+    if (targetId === "panel-scan") {
+      requestAnimationFrame(() => updateChipIndicator(document.querySelector(".chip-btn.active")));
+    } else {
+      // Hentikan kamera otomatis saat berpindah dari tab Pindai QR agar hemat baterai & GPU HP
+      stopCameraSafely();
+      if (targetId === "panel-history") {
+        loadRiwayatAbsensi();
+      } else if (targetId === "panel-rekap") {
+        loadRekapKehadiran();
+      } else if (targetId === "panel-skuad") {
+        loadAllPlayersData(true);
+      } else if (targetId === "panel-pengurus" && currentAuthSession?.user?.role === "admin") {
+        loadPengurusList();
+      }
     }
   });
 });
@@ -445,6 +556,8 @@ navButtons.forEach((btn, nextIdx) => {
 window.addEventListener("resize", () => {
   const activeNav = document.querySelector(".nav-btn.active");
   if (activeNav) updateNavIndicator(activeNav);
+  const activeChip = document.querySelector(".chip-btn.active");
+  if (activeChip) updateChipIndicator(activeChip);
 });
 
 function setStatus(message, type = "") {
@@ -477,7 +590,7 @@ function addHistoryItem(token, label, ok) {
 }
 
 // ==========================================
-// 4. ANTREAN OFFLINE & PEMINDAIAN QR
+// 5. ANTREAN OFFLINE & PEMINDAIAN QR
 // ==========================================
 function getOfflineQueue() {
   try {
@@ -558,6 +671,41 @@ async function submitAttendance({ token, attendanceStatus = "Hadir", note = "", 
 
   if (!cleanToken || isSending) return;
 
+  // Fast Local Pre-Check (0ms): Cegah request jaringan sia-sia jika data skuad sudah dimuat
+  if (allPlayersList.length > 0) {
+    const localPlayer = allPlayersList.find(
+      (p) => String(p.qr_token || "").trim().toLowerCase() === cleanToken.toLowerCase()
+    );
+    if (!localPlayer) {
+      playFeedback(false);
+      const msg = `QR tidak terdaftar: ${cleanToken}`;
+      setStatus(msg, "err");
+      addHistoryItem(cleanToken, "Tidak terdaftar", false);
+      showScanPopup({
+        isOk: false,
+        title: "QR Tidak Terdaftar",
+        name: cleanToken,
+        meta: "Bukan anggota skuad",
+        sub: "Periksa kartu QR atau muat ulang skuad"
+      });
+      return;
+    }
+    if (String(localPlayer.status || "").trim().toLowerCase() !== "active") {
+      playFeedback(false);
+      const msg = `${localPlayer.player_name} berstatus tidak aktif.`;
+      setStatus(msg, "err");
+      addHistoryItem(cleanToken, "Status tidak aktif", false);
+      showScanPopup({
+        isOk: false,
+        title: "Pemain Nonaktif",
+        name: localPlayer.player_name,
+        meta: cleanToken,
+        sub: "Aktifkan kembali di menu Kelola Skuad"
+      });
+      return;
+    }
+  }
+
   const payload = {
     action: "record",
     qr_token: cleanToken,
@@ -577,12 +725,13 @@ async function submitAttendance({ token, attendanceStatus = "Hadir", note = "", 
       playFeedback(true);
       setStatus(result.message, "ok");
       const statusTag = attendanceStatus !== "Hadir" ? ` [${attendanceStatus}]` : "";
-      addHistoryItem(cleanToken, `${result.player_name || cleanToken}${statusTag} (${sessionName})`, true);
+      const simTag = result.simulated ? " [SIMULASI]" : "";
+      addHistoryItem(cleanToken, `${result.player_name || cleanToken}${statusTag}${simTag} (${sessionName})`, true);
 
       const metaLabel = result.position ? `${cleanToken} • ${result.position}` : cleanToken;
       showScanPopup({
         isOk: true,
-        title: `Tercatat ${attendanceStatus}`,
+        title: result.simulated ? `Simulasi ${attendanceStatus}` : `Tercatat ${attendanceStatus}`,
         name: result.player_name || cleanToken,
         meta: metaLabel,
         sub: sessionName
@@ -634,7 +783,7 @@ async function submitAttendance({ token, attendanceStatus = "Hadir", note = "", 
   }
 }
 
-// Tutup Sesi & Finalisasi Alfa Instan (Konfirmasi 2 Klik)
+// Tutup Sesi & Finalisasi Alfa Instan
 btnFinalizeAlfa.addEventListener("click", async () => {
   const isArmed = btnFinalizeAlfa.getAttribute("data-armed") === "true";
   const sessionName = (sessionInput.value || "Latihan Rutin").trim();
@@ -661,7 +810,8 @@ btnFinalizeAlfa.addEventListener("click", async () => {
   try {
     const result = await authPost({
       action: "finalize_session_alfa",
-      session_id: sessionName
+      session_id: sessionName,
+      include_coaches: includeCoachesInAttendance
     });
     if (result.ok) {
       playFeedback(true);
@@ -729,7 +879,7 @@ async function onQrDecoded(decodedText) {
 }
 
 // ==========================================
-// 5. ABSENSI MANUAL & KELOLA SKUAD + EDIT PEMAIN
+// 6. ABSENSI MANUAL, KELOLA SKUAD & EMAIL QR
 // ==========================================
 async function loadAllPlayersData(renderSkuadPanel = false) {
   manualPlayerSearch.placeholder = "Memuat daftar skuad...";
@@ -737,11 +887,21 @@ async function loadAllPlayersData(renderSkuadPanel = false) {
     const result = await authGet({ action: "players" });
     if (!result.ok) throw new Error(result.message || "Gagal memuat pemain");
 
+    if (typeof result.include_coaches === "boolean") {
+      updateCoachToggleUi(result.include_coaches);
+    }
+
     allPlayersList = Array.isArray(result.data) ? result.data : [];
     activePlayersList = allPlayersList.filter(
       (p) => p.qr_token && String(p.status || "").trim().toLowerCase() === "active"
     );
     manualPlayerSearch.placeholder = `Ketik nama pemain (${activePlayersList.length} skuad aktif)...`;
+
+    const emailableCount = activePlayersList.filter((p) => String(p.email || "").trim().includes("@")).length;
+    if (btnBroadcastQrEmail) {
+      btnBroadcastQrEmail.textContent = `Broadcast Email QR (${emailableCount})`;
+      btnBroadcastQrEmail.disabled = emailableCount === 0;
+    }
 
     if (renderSkuadPanel) {
       renderSkuadTable();
@@ -864,6 +1024,7 @@ btnAutoToken.addEventListener("click", suggestNextToken);
 btnAddPlayer.addEventListener("click", async () => {
   const token = newPlayerToken.value.trim();
   const name = newPlayerName.value.trim();
+  const email = newPlayerEmail.value.trim();
   const position = newPlayerPos.value.trim();
   const status = newPlayerStatus.value.trim();
 
@@ -882,6 +1043,7 @@ btnAddPlayer.addEventListener("click", async () => {
       action: "add_player",
       qr_token: token,
       player_name: name,
+      email: email,
       position: position,
       status: status
     });
@@ -889,6 +1051,7 @@ btnAddPlayer.addEventListener("click", async () => {
       addPlayerFeedback.textContent = result.message;
       addPlayerFeedback.style.color = "#15803d";
       newPlayerName.value = "";
+      newPlayerEmail.value = "";
       await loadAllPlayersData(true);
     } else {
       addPlayerFeedback.textContent = result.message || "Gagal menambah pemain.";
@@ -902,12 +1065,58 @@ btnAddPlayer.addEventListener("click", async () => {
   }
 });
 
+// Broadcast Email QR ke Semua Pemain Aktif (Konfirmasi 2 Klik + Anti Double-Click)
+if (btnBroadcastQrEmail) {
+  btnBroadcastQrEmail.addEventListener("click", async () => {
+    const emailableCount = activePlayersList.filter((p) => String(p.email || "").trim().includes("@")).length;
+    if (emailableCount === 0) return;
+
+    const isArmed = btnBroadcastQrEmail.getAttribute("data-armed") === "true";
+    if (!isArmed) {
+      btnBroadcastQrEmail.setAttribute("data-armed", "true");
+      btnBroadcastQrEmail.textContent = `Klik Lagi untuk Kirim ke ${emailableCount} Email`;
+      setTimeout(() => {
+        if (document.body.contains(btnBroadcastQrEmail) && !btnBroadcastQrEmail.disabled) {
+          btnBroadcastQrEmail.setAttribute("data-armed", "false");
+          btnBroadcastQrEmail.textContent = `Broadcast Email QR (${emailableCount})`;
+        }
+      }, 4000);
+      return;
+    }
+
+    btnBroadcastQrEmail.setAttribute("data-armed", "false");
+    btnBroadcastQrEmail.disabled = true;
+    btnBroadcastQrEmail.textContent = "Mengirim Email QR...";
+    addPlayerFeedback.textContent = `Sedang mengirimkan kartu QR ke ${emailableCount} pemain aktif...`;
+    addPlayerFeedback.style.color = "#475569";
+
+    try {
+      const result = await authPost({ action: "broadcast_qr_email" });
+      if (result.ok) {
+        addPlayerFeedback.textContent = result.message;
+        addPlayerFeedback.style.color = result.failed > 0 ? "#b45309" : "#15803d";
+        await loadAllPlayersData(true);
+      } else {
+        addPlayerFeedback.textContent = result.message || "Gagal melakukan broadcast email QR.";
+        addPlayerFeedback.style.color = "#b91c1c";
+      }
+    } catch (err) {
+      addPlayerFeedback.textContent = "Error jaringan saat broadcast: " + err.message;
+      addPlayerFeedback.style.color = "#b91c1c";
+    } finally {
+      btnBroadcastQrEmail.disabled = false;
+      btnBroadcastQrEmail.textContent = `Broadcast Email QR (${emailableCount})`;
+    }
+  });
+}
+
 // Modal Edit Profil Pemain
 function openEditPlayerModal(playerObj) {
   editOriginalToken.value = playerObj.qr_token;
   editPlayerToken.value = playerObj.qr_token;
   editPlayerName.value = playerObj.player_name;
-  editPlayerPos.value = playerObj.position || "Pivot";
+  editPlayerEmail.value = playerObj.email || "";
+  editPlayerPos.value = playerObj.position || "Unknown";
   editPlayerStatus.value = String(playerObj.status || "active").toLowerCase();
   editPlayerFeedback.textContent = "";
   editPlayerModal.classList.remove("is-hidden");
@@ -932,6 +1141,7 @@ editPlayerForm.addEventListener("submit", async (e) => {
       original_token: editOriginalToken.value.trim(),
       qr_token: editPlayerToken.value.trim(),
       player_name: editPlayerName.value.trim(),
+      email: editPlayerEmail.value.trim(),
       position: editPlayerPos.value.trim(),
       status: editPlayerStatus.value.trim()
     });
@@ -954,9 +1164,15 @@ editPlayerForm.addEventListener("submit", async (e) => {
 
 function renderSkuadTable() {
   const keyword = (searchSkuadInput.value || "").trim().toLowerCase();
+  const emailFilter = (filterSkuadEmail ? filterSkuadEmail.value : "").trim();
+
   const filtered = allPlayersList.filter((p) => {
+    const hasEmail = Boolean(String(p.email || "").trim().includes("@"));
+    if (emailFilter === "has_email" && !hasEmail) return false;
+    if (emailFilter === "no_email" && hasEmail) return false;
+
     if (!keyword) return true;
-    return [p.qr_token, p.player_name, p.position, p.status]
+    return [p.qr_token, p.player_name, p.email, p.position, p.status]
       .some((f) => String(f || "").toLowerCase().includes(keyword));
   });
 
@@ -970,14 +1186,46 @@ function renderSkuadTable() {
   skuadTableBody.innerHTML = filtered.map((p) => {
     const isActive = String(p.status || "").trim().toLowerCase() === "active";
     const nextStatus = isActive ? "inactive" : "active";
+    const emailStr = String(p.email || "").trim();
+    const hasEmail = emailStr.includes("@");
+    const emailSt = String(p.email_status || "").trim();
+
+    let emailStatusBadge = "";
+    if (hasEmail) {
+      if (emailSt.toLowerCase().startsWith("terkirim")) {
+        emailStatusBadge = `<span class="email-status-pill is-ok">✓ ${escapeHtml(emailSt)}</span>`;
+      } else if (emailSt.toLowerCase().startsWith("gagal")) {
+        emailStatusBadge = `<span class="email-status-pill is-err" title="${escapeHtml(emailSt)}">✕ ${escapeHtml(emailSt)}</span>`;
+      } else {
+        emailStatusBadge = `<span class="email-status-pill is-wait">Belum Dikirim</span>`;
+      }
+    }
+
+    const emailSubHtml = hasEmail
+      ? `<div class="email-sub-line"><span>✉ ${escapeHtml(emailStr)}</span>${emailStatusBadge}</div>`
+      : `<div class="meta-muted">Belum ada email</div>`;
+
+    const sendEmailBtnHtml = hasEmail
+      ? `<button
+          type="button"
+          class="btn btn-ghost btn-sm btn-send-qr-email"
+          style="color:#0f766e;"
+          data-token="${escapeHtml(p.qr_token)}"
+        >${emailSt.toLowerCase().startsWith("terkirim") ? "Kirim Ulang" : "Kirim QR"}</button>`
+      : "";
+
     return `
       <tr>
         <td class="meta-muted"><strong>${escapeHtml(p.qr_token)}</strong></td>
-        <td><strong>${escapeHtml(p.player_name)}</strong></td>
+        <td>
+          <strong>${escapeHtml(p.player_name)}</strong>
+          ${emailSubHtml}
+        </td>
         <td>${p.position ? `<span class="pos-pill">${escapeHtml(p.position)}</span>` : "-"}</td>
         <td><span class="att-badge ${isActive ? "att-hadir" : "att-alfa"}">${escapeHtml(p.status || "inactive")}</span></td>
         <td>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${sendEmailBtnHtml}
             <button
               type="button"
               class="btn btn-ghost btn-sm btn-edit-player"
@@ -1010,6 +1258,36 @@ function renderSkuadTable() {
 }
 
 skuadTableBody.addEventListener("click", async (e) => {
+  const sendEmailBtn = e.target.closest(".btn-send-qr-email");
+  if (sendEmailBtn) {
+    const targetToken = sendEmailBtn.getAttribute("data-token");
+    sendEmailBtn.disabled = true;
+    sendEmailBtn.textContent = "Mengirim...";
+    if (btnBroadcastQrEmail) btnBroadcastQrEmail.disabled = true;
+    try {
+      const result = await authPost({
+        action: "send_qr_email",
+        qr_token: targetToken
+      });
+      if (result.ok) {
+        addPlayerFeedback.textContent = result.message;
+        addPlayerFeedback.style.color = "#15803d";
+      } else {
+        addPlayerFeedback.textContent = result.message || "Gagal mengirim email QR.";
+        addPlayerFeedback.style.color = "#b91c1c";
+      }
+      await loadAllPlayersData(true);
+    } catch (err) {
+      addPlayerFeedback.textContent = "Error jaringan: " + err.message;
+      addPlayerFeedback.style.color = "#b91c1c";
+    } finally {
+      sendEmailBtn.disabled = false;
+      const emailableCount = activePlayersList.filter((p) => String(p.email || "").trim().includes("@")).length;
+      if (btnBroadcastQrEmail) btnBroadcastQrEmail.disabled = emailableCount === 0;
+    }
+    return;
+  }
+
   const editBtn = e.target.closest(".btn-edit-player");
   if (editBtn) {
     const token = editBtn.getAttribute("data-token");
@@ -1088,11 +1366,12 @@ skuadTableBody.addEventListener("click", async (e) => {
   }
 });
 
-searchSkuadInput.addEventListener("input", renderSkuadTable);
+searchSkuadInput.addEventListener("input", debounce(renderSkuadTable, 150));
+if (filterSkuadEmail) filterSkuadEmail.addEventListener("change", renderSkuadTable);
 btnReloadSkuadTable.addEventListener("click", () => loadAllPlayersData(true));
 
 // ==========================================
-// 6. MANAJEMEN AKUN PENGURUS & GANTI PASSWORD
+// 7. MANAJEMEN AKUN PENGURUS & GANTI PASSWORD
 // ==========================================
 btnChangeOwnPass.addEventListener("click", async () => {
   const oldPass = oldOwnPassInput.value;
@@ -1373,10 +1652,12 @@ pengurusTableBody.addEventListener("click", async (e) => {
   }
 });
 
-btnReloadPengurus.addEventListener("click", loadPengurusList);
+if (btnReloadPengurus) {
+  btnReloadPengurus.addEventListener("click", loadPengurusList);
+}
 
 // ==========================================
-// 7. KONTROL KAMERA, RIWAYAT, RINGKASAN & WA
+// 8. KONTROL KAMERA, RIWAYAT, RINGKASAN & WA
 // ==========================================
 btnStart.addEventListener("click", async () => {
   const cameraId = cameraSelect.value;
@@ -1393,21 +1674,32 @@ btnStart.addEventListener("click", async () => {
     btnStop.disabled = false;
     cameraBadge.classList.add("is-live");
     cameraBadgeText.textContent = "Kamera Aktif";
-    setStatus("Kamera aktif. Arahkan ke QR pemain...");
+    setStatus("Kamera aktif. Arahkan QR pemain ke kotak kamera.");
   } catch (err) {
     setStatus("Gagal membuka kamera: " + err, "err");
   }
 });
 
-btnStop.addEventListener("click", async () => {
+btnStop.addEventListener("click", stopCameraSafely);
+
+async function stopCameraSafely() {
   if (!isScanning) return;
-  await html5QrCode.stop();
+  try {
+    await html5QrCode.stop();
+  } catch (e) {}
   isScanning = false;
   btnStart.disabled = false;
   btnStop.disabled = true;
   cameraBadge.classList.remove("is-live");
   cameraBadgeText.textContent = "Kamera Siaga";
   setStatus("Pemindaian dihentikan.");
+}
+
+// Hentikan kamera otomatis saat tab browser disembunyikan atau layar HP dikunci
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && isScanning) {
+    stopCameraSafely();
+  }
 });
 
 function renderStatusBadge(statusText) {
@@ -1597,7 +1889,7 @@ async function loadRiwayatAbsensi() {
   }
 }
 
-// Render Tabel Ringkasan Kehadiran (Hadir, Izin, Sakit, Alfa, Rasio & Peringatan Alfa >= 3)
+// Render Tabel Ringkasan Kehadiran (Mematuhi Toggle Coach & Ass. Coach)
 function renderRekapTable() {
   const tbody = document.getElementById("rekapTableBody");
   const keyword = (document.getElementById("searchRekapInput").value || "").trim().toLowerCase();
@@ -1605,14 +1897,23 @@ function renderRekapTable() {
   const activeRows = cachedRekapRows.filter(
     (r) => String(r.status || "active").trim().toLowerCase() === "active"
   );
-  const kpiRows = activeRows.length > 0 ? activeRows : cachedRekapRows;
+  const eligibleRows = includeCoachesInAttendance
+    ? activeRows
+    : activeRows.filter((r) => !isCoachPosition(r.position));
+  const kpiRows = eligibleRows.length > 0 ? eligibleRows : activeRows;
 
   const kpiActiveSquad = document.getElementById("kpiActiveSquad");
+  const kpiSquadSub = document.getElementById("kpiSquadSub");
   const kpiAvgAttendance = document.getElementById("kpiAvgAttendance");
   const kpiTopPlayer = document.getElementById("kpiTopPlayer");
   const kpiTopPlayerSub = document.getElementById("kpiTopPlayerSub");
 
   if (kpiActiveSquad) kpiActiveSquad.textContent = String(kpiRows.length);
+  if (kpiSquadSub) {
+    kpiSquadSub.textContent = includeCoachesInAttendance
+      ? "Termasuk staf pelatih"
+      : "Pemain (tanpa pelatih)";
+  }
 
   if (kpiRows.length > 0) {
     const avgPct = Math.round(
@@ -1651,9 +1952,18 @@ function renderRekapTable() {
   tbody.innerHTML = filtered.map((r) => {
     const pct = Math.min(100, Math.max(0, Number(r.persentase) || 0));
     const alfaCount = Number(r.alfa) || 0;
-    const alfaWarningBadge = alfaCount >= 3
+    const isExemptCoach = !includeCoachesInAttendance && isCoachPosition(r.position);
+
+    const alfaWarningBadge = !isExemptCoach && alfaCount >= 3
       ? `<span class="alfa-warn-pill" title="Perhatian disiplin: Alfa 3x atau lebih">Peringatan Alfa</span>`
       : "";
+
+    const ratioCell = isExemptCoach
+      ? `<span class="meta-muted">Staf Pelatih (Opsional)</span>`
+      : `<div class="ratio-wrap">
+          <div class="ratio-bar"><div class="ratio-fill" style="width:${pct}%"></div></div>
+          <span>${pct}%</span>
+        </div>`;
 
     return `
       <tr>
@@ -1666,12 +1976,7 @@ function renderRekapTable() {
         <td><strong style="color:#1d4ed8;">${r.izin ?? 0}</strong></td>
         <td><strong style="color:#b45309;">${r.sakit ?? 0}</strong></td>
         <td><strong style="color:#b91c1c;">${alfaCount}</strong></td>
-        <td>
-          <div class="ratio-wrap">
-            <div class="ratio-bar"><div class="ratio-fill" style="width:${pct}%"></div></div>
-            <span>${pct}%</span>
-          </div>
-        </td>
+        <td>${ratioCell}</td>
       </tr>
     `;
   }).join("");
@@ -1692,6 +1997,10 @@ async function loadRekapKehadiran() {
 
     const result = await authGet(params);
     if (!result.ok) throw new Error(result.message || "Gagal memuat ringkasan");
+
+    if (typeof result.include_coaches === "boolean") {
+      updateCoachToggleUi(result.include_coaches);
+    }
 
     cachedRekapRows = result.data || [];
     const totalSesi = result.total_sessions || 0;
@@ -1750,7 +2059,7 @@ if (btnCopyWaHistory) {
       }
     });
 
-    lines.push(`Total Tercatat: ${rowsToCopy.length} pemain`);
+    lines.push(`Total Tercatat: ${rowsToCopy.length} anggota`);
     const waText = lines.join("\n").trim();
 
     try {
@@ -1804,11 +2113,10 @@ document.getElementById("btnExportRekapCsv").addEventListener("click", () => {
 
 document.getElementById("btnLoadHistory").addEventListener("click", loadRiwayatAbsensi);
 document.getElementById("btnLoadRekap").addEventListener("click", loadRekapKehadiran);
-document.getElementById("searchHistoryInput").addEventListener("input", renderHistoryTable);
+document.getElementById("searchHistoryInput").addEventListener("input", debounce(renderHistoryTable, 150));
 document.getElementById("filterAttStatus").addEventListener("change", renderHistoryTable);
-document.getElementById("searchRekapInput").addEventListener("input", renderRekapTable);
+document.getElementById("searchRekapInput").addEventListener("input", debounce(renderRekapTable, 150));
 
-// Auto-reset salah satu filter waktu pada Riwayat agar tidak bertabrakan
 document.getElementById("filterDate").addEventListener("change", (e) => {
   if (e.target.value) document.getElementById("filterHistoryMonth").value = "";
 });
@@ -1817,7 +2125,7 @@ document.getElementById("filterHistoryMonth").addEventListener("change", (e) => 
 });
 
 // ==========================================
-// 8. INISIALISASI SESI SAAT HALAMAN DIBUKA
+// 9. INISIALISASI SESI SAAT HALAMAN DIBUKA
 // ==========================================
 (async function initAppAuth() {
   const stored = getStoredAuth();
@@ -1826,23 +2134,20 @@ document.getElementById("filterHistoryMonth").addEventListener("change", (e) => 
     return;
   }
 
-  currentAuthSession = stored;
+  unlockApplication(stored);
+
   try {
     const check = await authGet({ action: "verify_session" });
     if (check.ok && check.user) {
-      unlockApplication({
-        session_token: stored.session_token,
-        user: check.user
-      });
-    } else {
-      lockApplication("Sesi pengurus telah berakhir. Silakan login kembali.");
+      unlockApplication(
+        {
+          session_token: stored.session_token,
+          user: check.user
+        },
+        check.include_coaches
+      );
     }
   } catch (e) {
-    // Jika sedang offline di lapangan tetapi sesi lokal belum kadaluarsa, tetap izinkan masuk
-    if (!navigator.onLine) {
-      unlockApplication(stored);
-    } else {
-      lockApplication("Silakan login menggunakan akun pengurus.");
-    }
+    // Tetap pertahankan sesi lokal jika gangguan jaringan sementara
   }
 })();

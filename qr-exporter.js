@@ -15,12 +15,13 @@ const btnDownloadZip = document.getElementById("btnDownloadZip");
 const onlyActiveCheck = document.getElementById("onlyActiveCheck");
 const includeLabelCheck = document.getElementById("includeLabelCheck");
 const searchCardInput = document.getElementById("searchCardInput");
+const exporterTesterBanner = document.getElementById("exporterTesterBanner");
 
 let dbPlayers = [];
 let generatedItems = [];
 
 // Cek Sesi Login Pengurus (Arahkan ke index.html jika belum login)
-function getPengurusSessionToken() {
+function getPengurusSession() {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
@@ -30,14 +31,27 @@ function getPengurusSessionToken() {
       localStorage.removeItem(AUTH_STORAGE_KEY);
       return null;
     }
-    return parsed.session_token;
+    return parsed;
   } catch (e) {
     return null;
   }
 }
 
-if (!getPengurusSessionToken()) {
+const activeSession = getPengurusSession();
+if (!activeSession) {
   window.location.replace("index.html");
+} else if (exporterTesterBanner) {
+  const currentRole = String(activeSession.user.role || "").trim().toLowerCase();
+  if (currentRole === "tester") {
+    exporterTesterBanner.classList.remove("is-hidden");
+  } else {
+    exporterTesterBanner.classList.add("is-hidden");
+  }
+}
+
+function getPengurusSessionToken() {
+  const s = getPengurusSession();
+  return s ? s.session_token : null;
 }
 
 function parseLines(text) {
@@ -206,7 +220,6 @@ async function filterPreviewCards() {
   if (!searchCardInput) return;
   const keyword = (searchCardInput.value || "").trim().toLowerCase();
 
-  // Jika preview belum dibuat tetapi kotak teks sudah berisi data, otomatis render preview dulu
   if (generatedItems.length === 0 && rawInput && rawInput.value.trim()) {
     await buildCardsFromItems(parseLines(rawInput.value));
     return;

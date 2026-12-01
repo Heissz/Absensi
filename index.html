@@ -6,17 +6,16 @@
   <meta name="theme-color" content="#0f766e" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Futsal ITDA" />
-  <title>Futsal ITDA — Presensi Pengurus</title>
+  <title>Presensi Futsal ITDA</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-  <link rel="stylesheet" href="index.css?v=8" />
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript" defer></script>
+  <link rel="stylesheet" href="index.css?v=14" />
 </head>
 <body>
+  <!-- Latar Ambient Halus -->
   <div class="ambient-canvas" aria-hidden="true">
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
@@ -28,29 +27,38 @@
     <div class="login-card glass-panel">
       <div class="brand-badge">
         <span class="pulse-dot"></span>
-        <span>Akses Internal Pengurus</span>
+        <span>Akses Terbatas Pengurus</span>
       </div>
-      <h1 class="login-title">Futsal ITDA</h1>
-      <p class="login-sub">Masuk menggunakan akun pengurus untuk mengelola presensi skuad.</p>
+      <h1 class="login-title">Presensi Futsal ITDA</h1>
+      <p class="login-sub">Masuk menggunakan akun pengurus atau tester untuk membuka pemindai QR, riwayat, dan data skuad.</p>
 
       <form id="loginForm" class="login-form">
         <div class="field-group">
           <label for="loginUsername">Username Pengurus</label>
-          <input id="loginUsername" type="text" autocomplete="username" placeholder="Masukkan username..." required />
+          <input id="loginUsername" type="text" placeholder="Masukkan username..." autocomplete="username" required />
         </div>
         <div class="field-group">
           <label for="loginPassword">Password</label>
-          <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Masukkan password..." required />
+          <input id="loginPassword" type="password" placeholder="Masukkan password..." autocomplete="current-password" required />
         </div>
-
-        <div id="loginFeedback" class="login-feedback is-hidden"></div>
-
+        <div id="loginFeedback" class="login-feedback is-hidden" role="alert"></div>
         <button id="btnLoginSubmit" type="submit" class="btn btn-primary login-btn">Masuk ke Sistem</button>
       </form>
 
       <div class="login-footnote">
-        Lupa password atau belum memiliki akun? Hubungi Ketua / Admin Pengurus Futsal ITDA.
+        Seluruh pencatatan absensi otomatis mencantumkan nama pengurus yang sedang login sebagai auditor.
       </div>
+    </div>
+  </div>
+
+  <!-- Overlay Kartu Konfirmasi Besar Saat Scan -->
+  <div id="scanResultOverlay" class="scan-overlay is-hidden" role="status" aria-live="assertive">
+    <div id="scanResultCard" class="scan-result-card">
+      <div id="scanResultIcon" class="scan-result-icon">✓</div>
+      <div id="scanResultTitle" class="scan-result-title">Tercatat Hadir</div>
+      <div id="scanResultName" class="scan-result-name">-</div>
+      <div id="scanResultMeta" class="scan-result-meta">-</div>
+      <div id="scanResultSub" class="scan-result-sub">-</div>
     </div>
   </div>
 
@@ -59,7 +67,7 @@
     <div class="modal-card glass-panel">
       <div class="card-head-row">
         <h3 id="editModalTitle" class="card-title">Edit Profil Pemain</h3>
-        <button id="btnCloseEditModal" type="button" class="link-btn">Tutup</button>
+        <button id="btnCloseEditModal" type="button" class="link-btn danger-link">Tutup</button>
       </div>
       <form id="editPlayerForm" class="modal-form">
         <input id="editOriginalToken" type="hidden" />
@@ -68,30 +76,33 @@
           <input id="editPlayerToken" type="text" required />
         </div>
         <div class="field-group">
-          <label for="editPlayerName">Nama Lengkap</label>
+          <label for="editPlayerName">Nama Lengkap Pemain</label>
           <input id="editPlayerName" type="text" required />
         </div>
-        <div class="skuad-form-grid">
-          <div class="field-group">
-            <label for="editPlayerPos">Posisi / Peran</label>
-            <select id="editPlayerPos">
-              <option value="Pivot">Pivot</option>
-              <option value="Anchor">Anchor</option>
-              <option value="Flank">Flank</option>
-              <option value="Kiper">Kiper</option>
-              <option value="Coach">Coach</option>
-              <option value="Official">Official</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="editPlayerStatus">Status</label>
-            <select id="editPlayerStatus">
-              <option value="active">active</option>
-              <option value="inactive">inactive</option>
-            </select>
-          </div>
+        <div class="field-group">
+          <label for="editPlayerEmail">Email Pemain (Opsional)</label>
+          <input id="editPlayerEmail" type="email" placeholder="nama@email.com" />
         </div>
-        <div id="editPlayerFeedback" class="meta-muted"></div>
+        <div class="field-group">
+          <label for="editPlayerPos">Posisi</label>
+          <select id="editPlayerPos">
+            <option value="Unknown">Unknown (Belum Ditentukan)</option>
+            <option value="Pivot">Pivot</option>
+            <option value="Anchor">Anchor</option>
+            <option value="Flank">Flank</option>
+            <option value="Kiper">Kiper</option>
+            <option value="Coach">Coach</option>
+            <option value="Ass. Coach">Ass. Coach</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="editPlayerStatus">Status Keaktifan</label>
+          <select id="editPlayerStatus">
+            <option value="active">active (Aktif)</option>
+            <option value="inactive">inactive (Nonaktif)</option>
+          </select>
+        </div>
+        <div id="editPlayerFeedback" class="meta-info"></div>
         <div class="modal-actions">
           <button id="btnCancelEditModal" type="button" class="btn btn-ghost">Batal</button>
           <button id="btnSaveEditPlayer" type="submit" class="btn btn-primary">Simpan Perubahan</button>
@@ -101,11 +112,11 @@
   </div>
 
   <!-- Modal Edit Akun Pengurus (Khusus Admin) -->
-  <div id="editPengurusModal" class="scan-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="editPengurusTitle">
+  <div id="editPengurusModal" class="scan-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="editPengurusModalTitle">
     <div class="modal-card glass-panel">
       <div class="card-head-row">
-        <h3 id="editPengurusTitle" class="card-title">Edit Akun Pengurus</h3>
-        <button id="btnCloseEditPengurusModal" type="button" class="link-btn">Tutup</button>
+        <h3 id="editPengurusModalTitle" class="card-title">Edit Akun Pengurus</h3>
+        <button id="btnCloseEditPengurusModal" type="button" class="link-btn danger-link">Tutup</button>
       </div>
       <form id="editPengurusForm" class="modal-form">
         <input id="editOrigPengurusUser" type="hidden" />
@@ -117,27 +128,26 @@
           <label for="editPengurusNama">Nama Lengkap Pengurus</label>
           <input id="editPengurusNama" type="text" required />
         </div>
-        <div class="skuad-form-grid">
-          <div class="field-group">
-            <label for="editPengurusRole">Peran (Role)</label>
-            <select id="editPengurusRole">
-              <option value="pengurus">pengurus</option>
-              <option value="admin">admin</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="editPengurusStatus">Status Akun</label>
-            <select id="editPengurusStatus">
-              <option value="active">active</option>
-              <option value="inactive">inactive</option>
-            </select>
-          </div>
+        <div class="field-group">
+          <label for="editPengurusRole">Peran (Role)</label>
+          <select id="editPengurusRole">
+            <option value="pengurus">pengurus (Operasional)</option>
+            <option value="tester">tester (Uji Coba Sandbox)</option>
+            <option value="admin">admin (Penuh)</option>
+          </select>
         </div>
         <div class="field-group">
-          <label for="editPengurusNewPass">Password Baru (Opsional)</label>
-          <input id="editPengurusNewPass" type="password" placeholder="Kosongkan jika tidak ingin mengubah password..." />
+          <label for="editPengurusStatus">Status Akun</label>
+          <select id="editPengurusStatus">
+            <option value="active">active (Aktif)</option>
+            <option value="inactive">inactive (Nonaktif)</option>
+          </select>
         </div>
-        <div id="editPengurusFeedback" class="meta-muted"></div>
+        <div class="field-group">
+          <label for="editPengurusNewPass">Reset Password Baru (Opsional)</label>
+          <input id="editPengurusNewPass" type="password" placeholder="Kosongkan jika tidak ingin mengubah password" />
+        </div>
+        <div id="editPengurusFeedback" class="meta-info"></div>
         <div class="modal-actions">
           <button id="btnCancelEditPengurusModal" type="button" class="btn btn-ghost">Batal</button>
           <button id="btnSaveEditPengurus" type="submit" class="btn btn-primary">Simpan Perubahan</button>
@@ -146,18 +156,9 @@
     </div>
   </div>
 
-  <!-- Kartu Konfirmasi Besar Saat Scan / Absensi -->
-  <div id="scanResultOverlay" class="scan-overlay is-hidden" role="status" aria-live="polite">
-    <div id="scanResultCard" class="scan-result-card">
-      <div id="scanResultIcon" class="scan-result-icon">✓</div>
-      <div id="scanResultTitle" class="scan-result-title">Tercatat Hadir</div>
-      <div id="scanResultName" class="scan-result-name">Nama Pemain</div>
-      <div id="scanResultMeta" class="scan-result-meta">PLY-ITDA-001 • Pivot</div>
-      <div id="scanResultSub" class="scan-result-sub">Latihan Rutin</div>
-    </div>
-  </div>
-
+  <!-- Aplikasi Utama (Terkunci hingga Login Berhasil) -->
   <div id="appShell" class="app-shell is-hidden">
+    <!-- Sidebar Navigasi -->
     <aside class="sidebar glass-panel">
       <div class="brand-wrap">
         <div class="brand-top-row">
@@ -167,43 +168,64 @@
           </div>
           <button id="btnLogout" type="button" class="logout-pill" title="Keluar dari akun pengurus">Keluar</button>
         </div>
-        <h2 class="brand-title">Futsal ITDA</h2>
+        <div class="brand-title">Futsal ITDA</div>
         <div class="pengurus-chip">
-          <span id="activePengurusName" class="pengurus-name">Pengurus</span>
+          <span id="activePengurusName" class="pengurus-name">-</span>
           <span id="activePengurusRole" class="role-tag">pengurus</span>
         </div>
       </div>
 
       <div class="nav-group-label">Menu Utama</div>
-      <nav class="nav-list" id="mainNavList">
-        <div class="nav-active-pill" id="navActivePill" aria-hidden="true"></div>
-        <button class="nav-btn active" type="button" data-target="panel-scan">
+      <nav id="mainNavList" class="nav-list" aria-label="Menu Utama">
+        <div id="navActivePill" class="nav-active-pill" aria-hidden="true"></div>
+        <button type="button" class="nav-btn active" data-target="panel-scan">
           <span class="nav-label">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+              <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+              <rect x="7" y="7" width="10" height="10" rx="1" />
+            </svg>
             <span>Pindai QR</span>
           </span>
         </button>
-        <button class="nav-btn" type="button" data-target="panel-history">
+        <button type="button" class="nav-btn" data-target="panel-history">
           <span class="nav-label">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <polyline points="12 7 12 12 15 15" />
+            </svg>
             <span>Riwayat Absensi</span>
           </span>
         </button>
-        <button class="nav-btn" type="button" data-target="panel-rekap">
+        <button type="button" class="nav-btn" data-target="panel-rekap">
           <span class="nav-label">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10" />
+              <line x1="12" y1="20" x2="12" y2="4" />
+              <line x1="6" y1="20" x2="6" y2="14" />
+            </svg>
             <span>Ringkasan</span>
           </span>
         </button>
-        <button class="nav-btn" type="button" data-target="panel-skuad">
+        <button type="button" class="nav-btn" data-target="panel-skuad">
           <span class="nav-label">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
             <span>Kelola Skuad</span>
           </span>
         </button>
-        <button class="nav-btn" type="button" data-target="panel-pengurus">
+        <button type="button" class="nav-btn" data-target="panel-pengurus">
           <span class="nav-label">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
             <span>Akun Pengurus</span>
           </span>
         </button>
@@ -214,23 +236,30 @@
 
       <div class="sidebar-note">
         <div class="note-title">Finalisasi Sesi & Alfa</div>
-        Tekan <strong>Tutup Sesi & Finalisasi Alfa</strong> saat latihan usai agar laporan WhatsApp langsung mencakup seluruh anggota tim.
+        Tekan <strong>Tutup Sesi & Finalisasi Alfa</strong> saat latihan usai agar laporan WhatsApp langsung mencakup seluruh anggota wajib hadir.
       </div>
     </aside>
 
+    <!-- Area Konten Utama -->
     <main class="main">
-      <!-- Panel 1: Pemindaian QR & Absensi Manual -->
+      <!-- Banner Mode Tester (Sandbox) -->
+      <div id="testerModeBanner" class="tester-banner is-hidden" role="status">
+        <strong>MODE TESTER (Simulasi Uji Coba):</strong> Anda masuk menggunakan akun tester. Semua pencatatan absensi, edit data, maupun kirim email QR hanya disimulasikan dan <strong>tidak akan mengubah database Google Sheets atau mengirim email sungguhan</strong>.
+      </div>
+
+      <!-- PANEL 1: PEMINDAIAN QR & ABSENSI MANUAL -->
       <section id="panel-scan" class="panel active">
-        <div class="page-header">
+        <header class="page-header">
           <div>
             <h1>Pindai QR Pemain</h1>
-            <p>Pilih nama sesi, arahkan kamera ke kartu QR, atau gunakan Absensi Manual di bawah.</p>
+            <p>Arahkan kamera ke kartu QR pemain atau catat kehadiran secara manual.</p>
           </div>
           <div class="header-badges">
-            <button id="btnSyncOffline" type="button" class="live-pill glass-pill offline-pill is-hidden" title="Kirim ulang antrean offline">
+            <button id="btnSyncOffline" type="button" class="live-pill glass-pill offline-pill is-hidden" title="Klik untuk menyinkronkan antrean offline">
+              <span class="dot"></span>
               <span id="offlineBadgeText">0 Antrean Offline</span>
             </button>
-            <button id="btnToggleSound" type="button" class="live-pill glass-pill sound-toggle is-on" title="Suara & Getar">
+            <button id="btnToggleSound" type="button" class="live-pill glass-pill sound-toggle is-on" title="Suara bip & getar saat scan">
               <span id="soundBadgeText">Audio Aktif</span>
             </button>
             <div id="cameraBadge" class="live-pill glass-pill">
@@ -238,77 +267,77 @@
               <span id="cameraBadgeText">Kamera Siaga</span>
             </div>
           </div>
-        </div>
+        </header>
 
         <div class="scan-layout">
+          <!-- Kolom Kamera & Kontrol -->
           <div class="card glass-panel">
-            <!-- Sesi Aktif -->
             <div class="session-block">
               <div class="session-header">
                 <label for="sessionInput">Nama Sesi Aktif</label>
-                <div class="preset-chips">
+                <div id="presetChipsWrap" class="preset-chips">
+                  <div id="chipActivePill" class="chip-active-pill" aria-hidden="true"></div>
                   <button type="button" class="chip-btn active" data-session="Latihan Rutin">Latihan Rutin</button>
                   <button type="button" class="chip-btn" data-session="Sparring">Sparring</button>
                   <button type="button" class="chip-btn" data-session="Turnamen">Turnamen</button>
                 </div>
               </div>
-              <input
-                id="sessionInput"
-                class="session-input"
-                type="text"
-                value="Latihan Rutin"
-                placeholder="Ketik nama sesi lainnya..."
-              />
+              <input id="sessionInput" type="text" value="Latihan Rutin" placeholder="Ketik nama sesi..." />
             </div>
 
-            <!-- Pemindai Kamera -->
+            <!-- Pengaturan Keikutsertaan Coach & Ass. Coach -->
+            <div class="coach-toggle-bar">
+              <div class="coach-toggle-text">
+                <strong>Sertakan Coach & Ass. Coach dalam Absensi</strong>
+                <span id="coachToggleDesc">Nonaktif: Staf pelatih tidak dicatat Alfa otomatis & dikecualikan dari rasio tim.</span>
+              </div>
+              <label class="switch-control" title="Aktifkan/nonaktifkan absensi Coach & Ass. Coach">
+                <input id="toggleIncludeCoaches" type="checkbox" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
             <div class="scanner-frame">
               <div id="reader"></div>
-
               <div class="controls">
                 <select id="cameraSelect" class="cam-select" aria-label="Pilih Kamera"></select>
                 <button id="btnStart" type="button" class="btn btn-primary">Mulai Kamera</button>
                 <button id="btnStop" type="button" class="btn btn-ghost" disabled>Hentikan</button>
               </div>
-
-              <div id="statusBox" class="status-box">Siap memindai QR pemain...</div>
             </div>
 
-            <!-- Absensi Manual -->
+            <div id="statusBox" class="status-box" role="status" aria-live="polite">
+              Siap memindai. Pilih kamera lalu tekan Mulai Kamera.
+            </div>
+
+            <!-- Absensi Manual + Status Kehadiran -->
             <div class="manual-box">
               <div class="manual-head">
-                <span class="manual-title">Absensi Manual</span>
+                <span class="manual-title">Absensi Manual / Izin / Sakit</span>
                 <button id="btnRefreshPlayers" type="button" class="link-btn">Muat Ulang Skuad</button>
               </div>
-
               <div class="manual-grid">
                 <div class="autocomplete-wrap">
                   <input
                     id="manualPlayerSearch"
                     type="text"
+                    placeholder="Ketik nama atau token pemain..."
                     autocomplete="off"
-                    placeholder="Ketik nama pemain atau token..."
-                    aria-label="Cari Nama Pemain"
+                    aria-label="Cari pemain untuk absensi manual"
                   />
                   <input id="manualSelectedToken" type="hidden" />
                   <ul id="manualSuggestionList" class="suggestion-list is-hidden"></ul>
                 </div>
-
                 <select id="manualStatusSelect" aria-label="Status Kehadiran">
                   <option value="Hadir">Hadir</option>
                   <option value="Izin">Izin</option>
                   <option value="Sakit">Sakit</option>
+                  <option value="Alfa">Alfa</option>
                 </select>
               </div>
-
               <div class="manual-controls">
-                <input
-                  id="manualNoteInput"
-                  type="text"
-                  class="grow"
-                  placeholder="Keterangan (opsional, misal: Ujian / Demam / Lupa kartu)"
-                />
-                <button id="btnManualSubmit" type="button" class="btn btn-primary">Simpan Absensi</button>
+                <input id="manualNoteInput" type="text" class="grow" placeholder="Keterangan (opsional, misal: Kuliah malam / Cedera)..." />
+                <button id="btnManualSubmit" type="button" class="btn btn-ghost">Catat Status</button>
               </div>
             </div>
 
@@ -316,7 +345,7 @@
             <div class="finalize-bar">
               <div class="finalize-info">
                 <strong>Sesi Latihan Sudah Selesai?</strong>
-                <span>Catat otomatis <b>Alfa</b> untuk pemain aktif yang belum absen pada sesi ini.</span>
+                <span>Tandai otomatis <b>Alfa</b> bagi anggota wajib hadir yang belum tercatat pada sesi ini.</span>
               </div>
               <button id="btnFinalizeAlfa" type="button" class="btn btn-ghost finalize-btn" data-armed="false">
                 Tutup Sesi & Finalisasi Alfa
@@ -340,27 +369,27 @@
         </div>
       </section>
 
-      <!-- Panel 2: Riwayat Absensi -->
+      <!-- PANEL 2: RIWAYAT ABSENSI + SALIN WHATSAPP + HAPUS LOG (ADMIN) -->
       <section id="panel-history" class="panel">
-        <div class="page-header">
+        <header class="page-header">
           <div>
             <h1>Riwayat Absensi</h1>
-            <p>Catatan kehadiran harian & bulanan meliputi Hadir, Izin, Sakit, dan Alfa.</p>
+            <p>Catatan kehadiran tersinkronisasi, edit status, salin laporan WA, dan ekspor CSV.</p>
           </div>
           <div class="header-badges">
-            <button id="btnCopyWaHistory" type="button" class="btn btn-ghost">Salin Teks WA</button>
+            <button id="btnCopyWaHistory" type="button" class="btn btn-primary">Salin Teks WA</button>
             <button id="btnExportHistoryCsv" type="button" class="btn btn-ghost">Unduh CSV</button>
           </div>
-        </div>
+        </header>
 
         <div class="card glass-panel">
           <div class="filter-bar">
             <div class="field-group">
-              <label for="filterDate">Tanggal</label>
+              <label for="filterDate">Tanggal Spesifik</label>
               <input id="filterDate" type="date" />
             </div>
             <div class="field-group">
-              <label for="filterHistoryMonth">Atau Bulan (LPJ)</label>
+              <label for="filterHistoryMonth">Filter Bulan</label>
               <input id="filterHistoryMonth" type="month" />
             </div>
             <div class="field-group">
@@ -378,13 +407,13 @@
               </select>
             </div>
             <div class="field-group grow">
-              <label for="searchHistoryInput">Cari Cepat</label>
-              <input id="searchHistoryInput" type="search" placeholder="Cari nama, keterangan, atau pengurus..." />
+              <label for="searchHistoryInput">Cari Pemain / Keterangan</label>
+              <input id="searchHistoryInput" type="search" placeholder="Ketik nama pemain atau keterangan..." />
             </div>
             <button id="btnLoadHistory" type="button" class="btn btn-primary">Muat Data</button>
           </div>
 
-          <div id="historyStatus" class="meta-info">Menampilkan catatan terbaru.</div>
+          <div id="historyStatus" class="meta-info">Menampilkan catatan absensi terbaru.</div>
 
           <div class="table-wrap">
             <table>
@@ -407,38 +436,34 @@
         </div>
       </section>
 
-      <!-- Panel 3: Ringkasan Kehadiran -->
+      <!-- PANEL 3: RINGKASAN KEHADIRAN & ANALITIK SKUAD -->
       <section id="panel-rekap" class="panel">
-        <div class="page-header">
+        <header class="page-header">
           <div>
             <h1>Ringkasan Kehadiran</h1>
-            <p>Akumulasi kehadiran, izin, sakit, alfa, dan peringatan disiplin skuad.</p>
+            <p>Statistik kehadiran Hadir, Izin, Sakit, Alfa, dan peringatan disiplin skuad.</p>
           </div>
-          <div class="header-badges">
-            <span id="rekapSummary" class="count-badge">Total sesi: 0</span>
-            <button id="btnExportRekapCsv" type="button" class="btn btn-ghost">Unduh CSV</button>
-          </div>
-        </div>
+          <button id="btnExportRekapCsv" type="button" class="btn btn-ghost">Unduh Ringkasan CSV</button>
+        </header>
 
-        <!-- 4 Kartu Statistik Cepat (KPI Cards) -->
         <div class="kpi-grid">
-          <div class="kpi-card glass-panel">
-            <span class="kpi-label">Skuad Aktif</span>
-            <strong id="kpiActiveSquad" class="kpi-value">0</strong>
-            <span class="kpi-sub">Pemain terdaftar</span>
-          </div>
-          <div class="kpi-card glass-panel">
-            <span class="kpi-label">Rata-rata Kehadiran</span>
-            <strong id="kpiAvgAttendance" class="kpi-value">0%</strong>
-            <span class="kpi-sub">Persentase tim</span>
-          </div>
           <div class="kpi-card glass-panel">
             <span class="kpi-label">Total Sesi</span>
             <strong id="kpiTotalSessions" class="kpi-value">0</strong>
             <span class="kpi-sub">Sesi tercatat</span>
           </div>
           <div class="kpi-card glass-panel">
-            <span class="kpi-label">Kehadiran Tertinggi</span>
+            <span class="kpi-label">Anggota Wajib Hadir</span>
+            <strong id="kpiActiveSquad" class="kpi-value">0</strong>
+            <span id="kpiSquadSub" class="kpi-sub">Pemain (tanpa pelatih)</span>
+          </div>
+          <div class="kpi-card glass-panel">
+            <span class="kpi-label">Rata-rata Kehadiran</span>
+            <strong id="kpiAvgAttendance" class="kpi-value">0%</strong>
+            <span class="kpi-sub">Rasio hadir tim</span>
+          </div>
+          <div class="kpi-card glass-panel">
+            <span class="kpi-label">Paling Rajin</span>
             <strong id="kpiTopPlayer" class="kpi-value kpi-name">-</strong>
             <span id="kpiTopPlayerSub" class="kpi-sub">Belum ada data</span>
           </div>
@@ -451,17 +476,18 @@
               <input id="rekapMonthInput" type="month" />
             </div>
             <div class="field-group grow">
-              <label for="searchRekapInput">Cari Pemain</label>
-              <input id="searchRekapInput" type="search" placeholder="Filter nama pemain atau posisi..." />
+              <label for="searchRekapInput">Cari Nama / Posisi</label>
+              <input id="searchRekapInput" type="search" placeholder="Ketik nama pemain atau posisi..." />
             </div>
-            <button id="btnLoadRekap" type="button" class="btn btn-primary">Perbarui Ringkasan</button>
+            <button id="btnLoadRekap" type="button" class="btn btn-primary">Terapkan</button>
+            <span id="rekapSummary" class="count-badge">Total sesi: 0</span>
           </div>
 
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Nama</th>
+                  <th>Nama Pemain</th>
                   <th>Posisi</th>
                   <th>Hadir</th>
                   <th>Izin</th>
@@ -476,53 +502,59 @@
         </div>
       </section>
 
-      <!-- Panel 4: Kelola Skuad -->
+      <!-- PANEL 4: KELOLA SKUAD & DISTRIBUSI QR EMAIL -->
       <section id="panel-skuad" class="panel">
-        <div class="page-header">
+        <header class="page-header">
           <div>
-            <h1>Kelola Skuad</h1>
-            <p>Tambah anggota skuad baru, edit profil pemain, atau ubah status aktif.</p>
+            <h1>Kelola Skuad Pemain</h1>
+            <p>Tambah pemain baru, edit profil, simpan email, dan kirimkan kartu QR via email.</p>
           </div>
-          <span id="skuadCountBadge" class="count-badge">0 Pemain</span>
-        </div>
+          <div class="header-badges">
+            <button id="btnBroadcastQrEmail" type="button" class="btn btn-ghost" data-armed="false">Broadcast Email QR (0)</button>
+            <span id="skuadCountBadge" class="count-badge">0 Pemain</span>
+          </div>
+        </header>
 
         <div class="card glass-panel" style="margin-bottom: 20px;">
           <div class="card-head-row">
             <h3 class="card-title">Tambah Pemain Baru</h3>
-            <button id="btnAutoToken" type="button" class="link-btn">Isi Token Otomatis</button>
+            <button id="btnAutoToken" type="button" class="link-btn">Buat Token Otomatis</button>
           </div>
-
           <div class="skuad-form-grid">
             <div class="field-group">
               <label for="newPlayerToken">Token QR</label>
-              <input id="newPlayerToken" type="text" placeholder="PLY-ITDA-016" />
+              <input id="newPlayerToken" type="text" placeholder="PLY-ITDA-021" />
             </div>
             <div class="field-group">
-              <label for="newPlayerName">Nama Lengkap</label>
-              <input id="newPlayerName" type="text" placeholder="Nama pemain..." />
+              <label for="newPlayerName">Nama Lengkap Pemain</label>
+              <input id="newPlayerName" type="text" placeholder="Nama lengkap pemain..." />
             </div>
             <div class="field-group">
-              <label for="newPlayerPos">Posisi / Peran</label>
+              <label for="newPlayerEmail">Email Pemain (Opsional)</label>
+              <input id="newPlayerEmail" type="email" placeholder="nama@email.com" />
+            </div>
+            <div class="field-group">
+              <label for="newPlayerPos">Posisi</label>
               <select id="newPlayerPos">
+                <option value="Unknown">Unknown (Belum Ditentukan)</option>
                 <option value="Pivot">Pivot</option>
                 <option value="Anchor">Anchor</option>
                 <option value="Flank">Flank</option>
                 <option value="Kiper">Kiper</option>
                 <option value="Coach">Coach</option>
-                <option value="Official">Official</option>
+                <option value="Ass. Coach">Ass. Coach</option>
               </select>
             </div>
             <div class="field-group">
               <label for="newPlayerStatus">Status Awal</label>
               <select id="newPlayerStatus">
-                <option value="active">active</option>
-                <option value="inactive">inactive</option>
+                <option value="active">active (Aktif)</option>
+                <option value="inactive">inactive (Nonaktif)</option>
               </select>
             </div>
           </div>
-
           <div class="skuad-form-actions">
-            <span id="addPlayerFeedback" class="meta-muted">QR otomatis dibuat di Google Sheets saat disimpan.</span>
+            <span id="addPlayerFeedback" class="meta-info" style="margin:0;">Rumus gambar QR & status email otomatis disiapkan di spreadsheet.</span>
             <button id="btnAddPlayer" type="button" class="btn btn-primary">Simpan Pemain</button>
           </div>
         </div>
@@ -530,10 +562,18 @@
         <div class="card glass-panel">
           <div class="filter-bar">
             <div class="field-group grow">
-              <label for="searchSkuadInput">Cari Anggota Skuad</label>
-              <input id="searchSkuadInput" type="search" placeholder="Cari nama, token, atau posisi..." />
+              <label for="searchSkuadInput">Cari Pemain</label>
+              <input id="searchSkuadInput" type="search" placeholder="Cari berdasarkan nama, email, token, atau posisi..." />
             </div>
-            <button id="btnReloadSkuadTable" type="button" class="btn btn-primary">Muat Ulang Daftar</button>
+            <div class="field-group">
+              <label for="filterSkuadEmail">Filter Email</label>
+              <select id="filterSkuadEmail">
+                <option value="">Semua Pemain</option>
+                <option value="has_email">Sudah Ada Email</option>
+                <option value="no_email">Belum Ada Email</option>
+              </select>
+            </div>
+            <button id="btnReloadSkuadTable" type="button" class="btn btn-ghost">Segarkan Daftar</button>
           </div>
 
           <div class="table-wrap">
@@ -541,7 +581,7 @@
               <thead>
                 <tr>
                   <th>Token QR</th>
-                  <th>Nama Pemain</th>
+                  <th>Nama Pemain & Status Email</th>
                   <th>Posisi</th>
                   <th>Status</th>
                   <th>Aksi</th>
@@ -553,38 +593,38 @@
         </div>
       </section>
 
-      <!-- Panel 5: Akun Pengurus & Keamanan -->
+      <!-- PANEL 5: AKUN PENGURUS & KEAMANAN -->
       <section id="panel-pengurus" class="panel">
-        <div class="page-header">
+        <header class="page-header">
           <div>
             <h1>Akun Pengurus</h1>
-            <p>Ubah password akun pribadi Anda atau kelola akses pengurus organisasi.</p>
+            <p>Ubah password pribadi Anda atau kelola akses pengurus tim (khusus Admin).</p>
           </div>
-          <span id="pengurusRoleBadge" class="count-badge">Role: Pengurus</span>
-        </div>
+          <span id="pengurusRoleBadge" class="count-badge">Role: -</span>
+        </header>
 
-        <!-- Form Ubah Password Mandiri (Semua Pengurus) -->
+        <!-- Ganti Password Sendiri -->
         <div class="card glass-panel" style="margin-bottom: 20px;">
           <div class="card-head-row">
             <h3 class="card-title">Ubah Password Akun Saya</h3>
           </div>
           <div class="skuad-form-grid">
             <div class="field-group">
-              <label for="oldOwnPassInput">Password Saat Ini</label>
-              <input id="oldOwnPassInput" type="password" placeholder="Password lama..." />
+              <label for="oldOwnPassInput">Password Lama</label>
+              <input id="oldOwnPassInput" type="password" placeholder="Masukkan password saat ini..." />
             </div>
             <div class="field-group">
-              <label for="newOwnPassInput">Password Baru</label>
-              <input id="newOwnPassInput" type="password" placeholder="Minimal 6 karakter..." />
+              <label for="newOwnPassInput">Password Baru (Min. 6 Karakter)</label>
+              <input id="newOwnPassInput" type="password" placeholder="Masukkan password baru..." />
             </div>
           </div>
           <div class="skuad-form-actions">
-            <span id="ownPassFeedback" class="meta-muted">Password tersimpan terenkripsi (SHA-256).</span>
+            <span id="ownPassFeedback" class="meta-info" style="margin:0;">Password tersimpan terenkripsi (SHA-256).</span>
             <button id="btnChangeOwnPass" type="button" class="btn btn-primary">Perbarui Password</button>
           </div>
         </div>
 
-        <!-- Bagian Khusus Role Admin: Kelola Daftar Pengurus -->
+        <!-- Manajemen Daftar Pengurus (Hanya tampil untuk Admin) -->
         <div id="adminPengurusSection" class="is-hidden">
           <div class="card glass-panel" style="margin-bottom: 20px;">
             <div class="card-head-row">
@@ -607,20 +647,21 @@
                 <label for="newPengurusRole">Peran (Role)</label>
                 <select id="newPengurusRole">
                   <option value="pengurus">pengurus</option>
+                  <option value="tester">tester (Uji Coba Sandbox)</option>
                   <option value="admin">admin</option>
                 </select>
               </div>
             </div>
             <div class="skuad-form-actions">
-              <span id="addPengurusFeedback" class="meta-muted">Hanya Admin yang dapat menambahkan akun baru.</span>
+              <span id="addPengurusFeedback" class="meta-info" style="margin:0;">Hanya Admin yang dapat menambahkan akun baru.</span>
               <button id="btnAddPengurus" type="button" class="btn btn-primary">Buat Akun Pengurus</button>
             </div>
           </div>
 
           <div class="card glass-panel">
             <div class="card-head-row">
-              <h3 class="card-title">Daftar Pengurus</h3>
-              <button id="btnReloadPengurus" type="button" class="link-btn">Muat Ulang</button>
+              <h3 class="card-title">Daftar Akun Pengurus</h3>
+              <button id="btnReloadPengurus" type="button" class="btn btn-ghost">Segarkan</button>
             </div>
             <div class="table-wrap">
               <table>
@@ -630,7 +671,7 @@
                     <th>Nama Pengurus</th>
                     <th>Role</th>
                     <th>Status</th>
-                    <th>Aksi Admin</th>
+                    <th>Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="pengurusTableBody"></tbody>
@@ -642,6 +683,6 @@
     </main>
   </div>
 
-  <script src="index.js"></script>
+  <script src="index.js" defer></script>
 </body>
 </html>
